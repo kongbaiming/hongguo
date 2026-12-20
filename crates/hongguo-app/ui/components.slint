@@ -1,0 +1,380 @@
+import { Theme } from "theme.slint";
+import { Poster, RankRow } from "data.slint";
+
+// kind 映射：0 home / 1 film / 2 search / 3 user / 4 play / 5 pause / 6 prev / 7 next
+// 8 vol / 9 sliders / 10 bell / 11 heart / 12 calendar / 13 download / 14 clock / 15 pip
+// 16 expand / 17 x / 18 min / 19 max / 20 chev-r / 21 chev-d / 22 refresh / 23 check
+// 24 plus / 25 back / 26 pin / 27 info / 28 trash / 29 lab / 30 quality / 31 tv
+export component Icon inherits Image {
+    in property <int> kind: 0;
+    in property <length> sz: 18px;
+    in property <float> alpha: 1.0;
+    width: root.sz;
+    height: root.sz;
+    image-fit: contain;
+    opacity: root.alpha;
+    source: root.kind == 0 ? @image-url("../../../assets/icons/home.png")
+        : root.kind == 1 ? @image-url("../../../assets/icons/film.png")
+        : root.kind == 2 ? @image-url("../../../assets/icons/search.png")
+        : root.kind == 3 ? @image-url("../../../assets/icons/user.png")
+        : root.kind == 4 ? @image-url("../../../assets/icons/play.png")
+        : root.kind == 5 ? @image-url("../../../assets/icons/pause.png")
+        : root.kind == 6 ? @image-url("../../../assets/icons/prev.png")
+        : root.kind == 7 ? @image-url("../../../assets/icons/next.png")
+        : root.kind == 8 ? @image-url("../../../assets/icons/vol.png")
+        : root.kind == 9 ? @image-url("../../../assets/icons/sliders.png")
+        : root.kind == 10 ? @image-url("../../../assets/icons/bell.png")
+        : root.kind == 11 ? @image-url("../../../assets/icons/heart.png")
+        : root.kind == 12 ? @image-url("../../../assets/icons/calendar.png")
+        : root.kind == 13 ? @image-url("../../../assets/icons/download.png")
+        : root.kind == 14 ? @image-url("../../../assets/icons/clock.png")
+        : root.kind == 15 ? @image-url("../../../assets/icons/pip.png")
+        : root.kind == 16 ? @image-url("../../../assets/icons/expand.png")
+        : root.kind == 17 ? @image-url("../../../assets/icons/x.png")
+        : root.kind == 18 ? @image-url("../../../assets/icons/min.png")
+        : root.kind == 19 ? @image-url("../../../assets/icons/max.png")
+        : root.kind == 20 ? @image-url("../../../assets/icons/chev-r.png")
+        : root.kind == 21 ? @image-url("../../../assets/icons/chev-d.png")
+        : root.kind == 22 ? @image-url("../../../assets/icons/refresh.png")
+        : root.kind == 23 ? @image-url("../../../assets/icons/check.png")
+        : root.kind == 24 ? @image-url("../../../assets/icons/plus.png")
+        : root.kind == 25 ? @image-url("../../../assets/icons/back.png")
+        : root.kind == 26 ? @image-url("../../../assets/icons/pin.png")
+        : root.kind == 27 ? @image-url("../../../assets/icons/info.png")
+        : root.kind == 28 ? @image-url("../../../assets/icons/trash.png")
+        : root.kind == 29 ? @image-url("../../../assets/icons/lab.png")
+        : root.kind == 30 ? @image-url("../../../assets/icons/quality.png")
+        : @image-url("../../../assets/icons/tv.png");
+}
+
+export component CoverArt inherits Rectangle {
+    in property <string> glyph: "";
+    in property <color> c1: #4d2158;
+    in property <color> c2: #1a1022;
+    in property <length> glyph-size: 92px;
+    in property <bool> has-img: false;
+    in property <image> img;
+    clip: true;
+    background: @linear-gradient(155deg, root.c1 0%, root.c2 72%);
+    if root.has-img : Image {
+        width: 100%;
+        height: 100%;
+        source: root.img;
+        image-fit: cover;
+    }
+    if !root.has-img : Rectangle {
+        x: parent.width * 0.48;
+        y: -parent.width * 0.30;
+        width: parent.width * 0.85;
+        height: parent.width * 0.85;
+        border-radius: 999px;
+        background: @radial-gradient(circle, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.0) 66%);
+    }
+    if !root.has-img : Text {
+        width: 100%;
+        height: 100%;
+        horizontal-alignment: right;
+        vertical-alignment: bottom;
+        text: root.glyph;
+        font-size: root.glyph-size;
+        font-weight: 800;
+        color: rgba(255, 255, 255, 0.14);
+        overflow: clip;
+    }
+}
+
+export component Pill inherits Rectangle {
+    in property <string> label;
+    in property <bool> accent: false;
+    in property <bool> outline: false;
+    height: 24px;
+    width: pill-txt.width + 20px;
+    border-radius: 12px;
+    background: root.accent ? Theme.grad : root.outline ? transparent : rgba(255, 255, 255, 0.07);
+    border-width: root.outline ? 1px : 0px;
+    border-color: rgba(255, 255, 255, 0.14);
+    pill-txt := Text {
+        x: 10px;
+        y: (parent.height - self.height) / 2;
+        text: root.label;
+        font-size: 11px;
+        font-weight: root.accent ? 600 : 400;
+        color: root.accent ? white : #cdd2de;
+    }
+}
+
+export component Btn inherits Rectangle {
+    in property <string> label: "";
+    // 0 ghost / 1 primary / 2 soft
+    in property <int> kind: 0;
+    in property <int> icon: -1;
+    in property <bool> round: false;
+    in property <length> fs: 13px;
+    in property <bool> hover: ta.has-hover;
+    callback clicked();
+    height: 36px;
+    width: 100px;
+    border-radius: 11px;
+    background: root.kind == 1 ? Theme.grad
+        : root.kind == 2 ? rgba(255, 75, 62, 0.13)
+        : rgba(255, 255, 255, root.hover ? 0.10 : 0.06);
+    border-width: 1px;
+    border-color: root.kind == 1 ? transparent
+        : root.kind == 2 ? rgba(255, 75, 62, 0.28)
+        : rgba(255, 255, 255, 0.11);
+    HorizontalLayout {
+        alignment: center; cross-axis-alignment: center;
+        spacing: 7px;
+        padding-left: 10px;
+        padding-right: 10px;
+        if root.icon >= 0 : Icon { kind: root.icon; sz: 14px; alpha: root.kind == 1 ? 1.0 : 0.92; }
+        if root.label != "" : Text {
+            text: root.label;
+            font-size: root.fs;
+            font-weight: root.kind == 1 ? 600 : 500;
+            color: root.kind == 2 ? #ff9070 : #eef0f5;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component SectionHead inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> sub: "";
+    in property <string> more: "";
+    height: 26px;
+    spacing: 10px;
+    Text { text: root.title; font-size: 17px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+    if root.sub != "" : Text { text: root.sub; font-size: 11.5px; color: Theme.mute; vertical-alignment: center; }
+    Rectangle { horizontal-stretch: 1; background: transparent; }
+    if root.more != "" : Text { text: root.more; font-size: 12px; color: #8a91a2; vertical-alignment: center; }
+}
+
+export component PosterCard inherits Rectangle {
+    in property <Poster> item;
+    in property <length> cover-height: 236px;
+    in property <bool> hover: ta.has-hover;
+    callback clicked();
+    background: transparent;
+    // 标题为空的 Poster 作为网格占位（不渲染内容，但保留列宽）
+    if root.item.title != "" : VerticalLayout {
+        spacing: 8px;
+        Rectangle {
+            height: root.cover-height;
+            border-radius: 14px;
+            clip: true;
+            border-width: root.hover ? 1.5px : 1px;
+            border-color: root.hover ? rgba(255, 122, 69, 0.65) : rgba(255, 255, 255, 0.06);
+            CoverArt {
+                width: 100%;
+                height: 100%;
+                glyph: root.item.glyph;
+                c1: root.item.c1;
+                c2: root.item.c2;
+                has-img: root.item.has_cover;
+                img: root.item.cover;
+            }
+            if root.item.tag != "" : Rectangle {
+                x: 8px;
+                y: 8px;
+                height: 20px;
+                width: tag-txt.width + 16px;
+                border-radius: 6px;
+                background: root.item.hot ? Theme.grad : rgba(8, 9, 13, 0.55);
+                border-width: root.item.hot ? 0px : 1px;
+                border-color: rgba(255, 255, 255, 0.14);
+                tag-txt := Text {
+                    x: 8px;
+                    y: (parent.height - self.height) / 2;
+                    text: root.item.tag;
+                    font-size: 10px;
+                    font-weight: root.item.hot ? 600 : 400;
+                    color: white;
+                }
+            }
+            if root.item.eps != "" : Rectangle {
+                x: parent.width - self.width - 8px;
+                y: parent.height - 28px;
+                height: 20px;
+                width: eps-txt.width + 14px;
+                border-radius: 6px;
+                background: rgba(8, 9, 13, 0.5);
+                eps-txt := Text {
+                    x: 7px;
+                    y: (parent.height - self.height) / 2;
+                    text: root.item.eps;
+                    font-size: 10px;
+                    color: #e4e7ee;
+                }
+            }
+            if root.hover : Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 44px;
+                height: 44px;
+                border-radius: 22px;
+                background: rgba(10, 11, 16, 0.55);
+                border-width: 1px;
+                border-color: rgba(255, 255, 255, 0.42);
+                Icon { kind: 4; sz: 18px; x: 13px; y: 13px; }
+            }
+        }
+        Text {
+            text: root.item.title;
+            font-size: 13.5px;
+            font-weight: 600;
+            color: root.hover ? Theme.warm : Theme.text;
+            overflow: elide;
+            wrap: no-wrap;
+        }
+        Text {
+            text: root.item.meta;
+            font-size: 11.5px;
+            color: Theme.sub;
+            overflow: elide;
+            wrap: no-wrap;
+        }
+    }
+    ta := TouchArea { clicked => { if root.item.title != "" { root.clicked(); } } }
+}
+
+export component RankItem inherits Rectangle {
+    in property <RankRow> item;
+    height: 96px;
+    border-radius: 15px;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.line;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Text {
+            width: 28px;
+            text: root.item.rank > 0 ? "\{root.item.rank}" : "";
+            font-size: 27px;
+            font-weight: 800;
+            color: Theme.accent;
+            horizontal-alignment: center;
+            font-family: "Segoe UI";
+        }
+        Rectangle {
+            width: 58px;
+            height: 78px;
+            border-radius: 9px;
+            clip: true;
+            CoverArt { width: 100%; height: 100%; glyph: root.item.glyph; c1: root.item.c1; c2: root.item.c2; glyph-size: 26px; has-img: root.item.has_cover; img: root.item.cover; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 5px;
+            Text { text: root.item.title; font-size: 13.5px; font-weight: 600; color: Theme.text; overflow: elide; wrap: no-wrap; }
+            HorizontalLayout {
+                spacing: 6px;
+                if root.item.score != "" : Text { text: root.item.score; font-size: 11.5px; font-weight: 700; color: #ffb37a; }
+                Text { text: root.item.fans; font-size: 11.5px; color: Theme.sub; overflow: elide; wrap: no-wrap; horizontal-stretch: 1; }
+            }
+            Rectangle {
+                height: 3px;
+                border-radius: 2px;
+                background: rgba(255, 255, 255, 0.08);
+                Rectangle {
+                    x: 0px;
+                    width: parent.width * (root.item.pct / 100);
+                    height: 100%;
+                    border-radius: 2px;
+                    background: Theme.grad;
+                }
+            }
+        }
+    }
+}
+
+export component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <int> icon: 0;
+    in property <bool> active: false;
+    in property <bool> dot: false;
+    in property <bool> hover: ta.has-hover;
+    callback clicked();
+    height: 44px;
+    border-radius: 12px;
+    background: root.active ? Theme.grad-soft : root.hover ? rgba(255, 255, 255, 0.035) : transparent;
+    if root.active : Rectangle {
+        x: -12px;
+        y: 12px;
+        width: 3px;
+        height: 20px;
+        border-radius: 2px;
+        background: Theme.grad;
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Icon { kind: root.icon; sz: 18px; alpha: root.active ? 1.0 : 0.62; }
+        Text {
+            text: root.label;
+            font-size: 14px;
+            font-weight: root.active ? 600 : 400;
+            color: root.active ? #ff9c7b : #a3aab9;
+            vertical-alignment: center;
+        }
+        Rectangle { horizontal-stretch: 1; background: transparent; }
+        if root.dot : Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.accent; }
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component StatCard inherits Rectangle {
+    in property <string> num: "0";
+    in property <string> unit: "";
+    in property <string> label: "";
+    in property <int> icon: 0;
+    height: 80px;
+    border-radius: 16px;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.line;
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        alignment: start;
+        cross-axis-alignment: center;
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+                cross-axis-alignment: center;
+                Text { text: root.num; font-size: 22px; font-weight: 700; color: Theme.text; font-family: "Segoe UI"; }
+                Text { text: root.unit; font-size: 11px; color: Theme.mute; vertical-alignment: center; }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                cross-axis-alignment: center;
+                Icon { kind: root.icon; sz: 13px; alpha: 0.85; }
+                Text { text: root.label; font-size: 11.5px; color: Theme.sub; vertical-alignment: center; }
+            }
+        }
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <int> icon: 17;
+    in property <length> sz: 14px;
+    in property <bool> danger: false;
+    in property <bool> hover: ta.has-hover;
+    callback clicked();
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: root.danger && root.hover ? rgba(255, 75, 62, 0.25) : rgba(255, 255, 255, root.hover ? 0.10 : 0.045);
+    Icon { kind: root.icon; sz: root.sz; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; alpha: root.hover ? 1.0 : 0.8; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}

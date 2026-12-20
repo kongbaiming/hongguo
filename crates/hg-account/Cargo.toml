@@ -1,0 +1,21 @@
+[package]
+name = "hg-account"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hg-store = { path = "../hg-store" }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+qrcode.workspace = true
+aes.workspace = true
+base64.workspace = true
+flate2.workspace = true
+md-5.workspace = true
+sm3.workspace = true
+rand.workspace = true
+uuid.workspace = true

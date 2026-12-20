@@ -1,0 +1,956 @@
+import "../../../assets/fonts/NotoSansSC-VF.ttf";
+import { Theme } from "theme.slint";
+import { Poster, RankRow, HistoryChip, HotItem, EpisodeState, RecordCard, DayCell, StatCell, QualityItem, OfflineRow, FilterDim, FilterOpt } from "data.slint";
+import { Icon, Pill, Btn, NavItem, CoverArt, IconButton } from "components.slint";
+import { HomePage, TheatrePage, DetailPage, SearchPage, ProfilePage, CloudPage, PlayerPage, LabPage, LoginPage, SettingsPage } from "pages.slint";
+
+component WinBtn inherits Rectangle {
+    in property <int> kind: 18;
+    in property <bool> danger: false;
+    in property <bool> hover: ta.has-hover;
+    callback clicked();
+    width: 44px;
+    height: 40px;
+    background: root.hover ? (root.danger ? rgba(255, 75, 62, 0.75) : rgba(255, 255, 255, 0.08)) : transparent;
+    Icon {
+        kind: root.kind;
+        sz: 12px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        alpha: 0.72;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component AppWindow inherits Window {
+    title: "红果短剧";
+    // 仅设置初始尺寸（preferred-*）：若使用 width/height 会把窗口固定为不可缩放，
+    // 系统最大化后 Slint 布局仍停留在旧尺寸导致错位。
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 1100px;
+    min-height: 700px;
+    no-frame: true;
+    background: Theme.bg;
+    default-font-family: "Noto Sans SC";
+    default-font-size: 14px;
+
+    // 0 首页 / 1 剧场 / 2 搜索 / 3 我的 / 4 播放器 / 5 M0 验证台 / 6 详情 / 7 登录 / 8 云片单 / 9 设置
+    in-out property <int> page: 0;
+    in-out property <string> ime-text;
+    in-out property <image> video-frame;
+    in-out property <bool> has-frame;
+    in-out property <bool> video-running;
+    in-out property <string> video-status: "未开始";
+    in-out property <string> video-log: "点击「开始测试」生成 1920×1080 测试帧…";
+    in-out property <string> mini-status: "小窗未打开";
+    in-out property <string> env-info: "";
+
+    // ---------- 真实上游数据（Rust 侧后台线程加载后注入） ----------
+    in-out property <string> search-query: "";
+
+    // 首页
+    in-out property <string> home-status: "";
+    in-out property <bool> home-status-error: false;
+    in-out property <string> hero-title: "红果短剧";
+    in-out property <string> hero-pill1: "";
+    in-out property <string> hero-pill2: "";
+    in-out property <string> hero-pill3: "";
+    in-out property <string> hero-meta1: "";
+    in-out property <string> hero-meta2: "";
+    in-out property <string> hero-meta3: "";
+    in-out property <string> hero-desc: "";
+    in-out property <Poster> hero-cover1;
+    in-out property <Poster> hero-cover2;
+    in-out property <Poster> hero-cover3;
+    in-out property <[Poster]> home-recommendations;
+    in-out property <[RankRow]> home-rank-rows;
+
+    // 搜索
+    in-out property <string> search-status: "";
+    in-out property <bool> search-status-error: false;
+    in-out property <string> search-result-label: "";
+    in-out property <bool> search-show-empty: true;
+    in-out property <string> search-empty-hint: "输入关键词开始搜索，或点击左侧热搜";
+    in-out property <[Poster]> search-items;
+    in-out property <[HistoryChip]> search-history;
+    in-out property <bool> search-has-history: false;
+    in-out property <bool> search-has-more: false;
+    in-out property <bool> search-loading: false;
+    in-out property <string> search-more-label: "";
+    in-out property <[HotItem]> hot-words;
+    in-out property <bool> hot-empty: true;
+
+    // 详情
+    in-out property <string> detail-status: "";
+    in-out property <bool> detail-status-error: false;
+    in-out property <string> detail-title: "";
+    in-out property <string> detail-meta-line: "";
+    in-out property <string> detail-tags-line: "";
+    in-out property <string> detail-intro: "";
+    in-out property <[string]> detail-tags;
+    in-out property <Poster> detail-cover;
+    in-out property <string> detail-actor-line: "";
+    in-out property <string> detail-type-line: "";
+    in-out property <string> detail-release-line: "";
+    in-out property <string> detail-play-line: "";
+    in-out property <string> detail-ep-meta: "";
+    in-out property <[EpisodeState]> detail-ep-row1;
+    in-out property <[EpisodeState]> detail-ep-row2;
+    in-out property <[EpisodeState]> detail-ep-row3;
+    in-out property <[EpisodeState]> detail-ep-row4;
+    in-out property <[EpisodeState]> detail-ep-row5;
+    in-out property <bool> detail-has-prev-page: false;
+    in-out property <bool> detail-has-next-page: false;
+    in-out property <string> detail-page-label: "";
+    in-out property <string> detail-focus-title: "";
+    in-out property <string> detail-focus-hint: "";
+    in-out property <int> detail-focus-ep: 1;
+    in-out property <[Poster]> detail-related;
+    in-out property <bool> detail-cache-mode: false;
+    in-out property <string> detail-ep-hint: "点击集数即可播放";
+    in-out property <bool> detail-fav-on: false;
+    in-out property <bool> detail-follow-on: false;
+    in-out property <bool> detail-reserve-on: false;
+
+    // 剧场
+    in-out property <string> theatre-status: "";
+    in-out property <bool> theatre-status-error: false;
+    in-out property <int> theatre-tab: 0;
+    in-out property <[Poster]> theatre-items;
+    in-out property <bool> theatre-loading: false;
+    in-out property <bool> theatre-show-empty: false;
+    in-out property <string> theatre-empty-hint: "";
+    in-out property <bool> theatre-has-more: true;
+    in-out property <string> theatre-count-label: "";
+    in-out property <string> theatre-more-label: "加载更多";
+    in-out property <[FilterDim]> theatre-filters;
+    in-out property <[FilterOpt]> theatre-filter-options;
+    in-out property <bool> theatre-filter-open: false;
+    in-out property <bool> theatre-filter-selected: false;
+    in-out property <string> theatre-filter-title: "";
+    in-out property <int> theatre-filter-active: 0;
+    in-out property <string> theatre-filter-open-key: "";
+
+    // 我的
+    in-out property <string> profile-status: "";
+    in-out property <bool> profile-status-error: false;
+    in-out property <string> profile-user-name: "本地访客";
+    in-out property <string> profile-user-badge: "未登录";
+    in-out property <string> profile-user-avatar: "访";
+    in-out property <string> profile-user-sub1: "";
+    in-out property <string> profile-user-sub2: "";
+    in-out property <[StatCell]> profile-stats;
+    in-out property <[RecordCard]> profile-continues;
+    in-out property <bool> profile-has-continues: false;
+    in-out property <[Poster]> profile-latest;
+    in-out property <bool> profile-has-latest: false;
+    in-out property <string> profile-latest-empty: "暂无最新上架";
+    in-out property <[DayCell]> profile-calendar;
+    in-out property <string> profile-calendar-month: "";
+    in-out property <bool> profile-has-calendar-feature: false;
+    in-out property <RecordCard> profile-calendar-feature;
+    in-out property <string> profile-calendar-feature-sub: "";
+    in-out property <[OfflineRow]> profile-offline;
+    in-out property <bool> profile-has-offline: false;
+    in-out property <string> profile-offline-summary: "";
+    in-out property <bool> profile-offline-any: false;
+    in-out property <string> profile-media-cache-summary: "";
+    in-out property <bool> profile-media-cache-removable: false;
+    in-out property <bool> profile-logged-in: false;
+    in-out property <string> profile-account-pill: "匿名设备模式";
+
+    // 云片单（M6）
+    in-out property <int> cloud-tab: 0;
+    in-out property <string> cloud-status: "";
+    in-out property <bool> cloud-status-error: false;
+    in-out property <bool> cloud-loading: false;
+    in-out property <bool> cloud-busy: false;
+    in-out property <[RecordCard]> cloud-items;
+    in-out property <string> cloud-empty-hint: "";
+    in-out property <string> cloud-action-label: "";
+    in-out property <bool> cloud-show-action: false;
+    in-out property <bool> cloud-has-more: false;
+    in-out property <string> cloud-more-label: "加载更多";
+    in-out property <string> cloud-count-label: "";
+    in-out property <bool> cloud-has-prev-page: false;
+    in-out property <bool> cloud-has-next-page: false;
+    in-out property <string> cloud-page-label: "";
+    in-out property <string> cloud-sync-summary: "";
+    in-out property <string> cloud-sync-message: "";
+    in-out property <bool> cloud-sync-ready: false;
+
+    // 登录页
+    in-out property <int> login-tab: 0;
+    in-out property <image> login-qr-image;
+    in-out property <bool> login-qr-has-image: false;
+    in-out property <bool> login-qr-loading: true;
+    in-out property <bool> login-qr-dimmed: false;
+    in-out property <string> login-qr-overlay-title: "";
+    in-out property <string> login-qr-overlay-sub: "";
+    in-out property <bool> login-qr-show-refresh: false;
+    in-out property <string> login-qr-status-title: "正在获取二维码…";
+    in-out property <string> login-qr-status-sub: "请稍候，二维码即将显示";
+    in-out property <bool> login-status-error: false;
+    // 登录页 · 手机号短信登录（M5）
+    in-out property <string> login-sms-phone: "";
+    in-out property <string> login-sms-code: "";
+    in-out property <bool> login-sms-busy: false;
+    in-out property <int> login-sms-retry: 0;
+    in-out property <string> login-sms-phase: "idle";
+    in-out property <bool> login-sms-has-verification: false;
+    in-out property <string> login-sms-verify-destination: "";
+    in-out property <string> login-sms-verify-content: "";
+    in-out property <string> login-sms-verify-expires-label: "";
+    in-out property <string> login-sms-error: "";
+    in-out property <string> login-sms-send-label: "获取验证码";
+    in-out property <string> login-sms-login-label: "登录";
+    in-out property <string> login-sms-continue-label: "我已完成验证，继续";
+    in-out property <string> login-sms-hint: "";
+
+    // 播放器
+    in-out property <string> player-title: "";
+    in-out property <string> player-episode-line: "";
+    in-out property <string> player-quality-label: "";
+    in-out property <string> player-center-big: "";
+    in-out property <string> player-center-note: "";
+    in-out property <string> player-track-info: "";
+    in-out property <string> player-caption: "";
+    in-out property <string> player-time-label: "00:00 / --:--";
+    in-out property <float> player-progress: 0.0;
+    in-out property <bool> player-loading: false;
+    in-out property <bool> player-error: false;
+    in-out property <image> player-frame;
+    in-out property <bool> player-has-frame: false;
+    in-out property <bool> player-paused: false;
+    in-out property <bool> player-ended: false;
+    in-out property <bool> player-quality-open: false;
+    in-out property <[QualityItem]> player-qualities;
+    in-out property <string> player-ended-label: "已播完最后一集 · 点击重播";
+    in-out property <string> player-speed-label: "1.00x";
+    in-out property <float> player-volume: 0.64;
+    in-out property <bool> player-controls-visible: true;
+    in-out property <bool> player-fullscreen: false;
+
+    // 设置
+    in-out property <string> settings-status: "";
+    in-out property <bool> settings-status-error: false;
+
+    callback drag-main();
+    callback win-minimize();
+    callback win-maximize();
+    callback win-close();
+    callback toggle-video();
+    callback open-mini();
+    callback close-mini();
+    callback ime-edited();
+
+    callback search-requested(string);
+    callback search-load-more();
+    callback open-detail(string);
+    callback detail-back();
+    callback player-back();
+    callback hero-play();
+    callback play-episode(int);
+    callback detail-toggle-cache();
+    callback detail-cache-episode(int);
+    callback detail-cache-all();
+    callback detail-toggle-favorite();
+    callback detail-toggle-follow();
+    callback detail-toggle-reserve();
+    callback cloud-tab-clicked(int);
+    callback cloud-refresh();
+    callback cloud-pending();
+    callback cloud-open-login();
+    callback cloud-open-detail(string);
+    callback cloud-row-action(string);
+    callback cloud-load-more();
+    callback cloud-page-prev();
+    callback cloud-page-next();
+    callback cloud-sync-preview();
+    callback cloud-sync-commit();
+    callback offline-play(string, int);
+    callback offline-remove(string);
+    callback offline-retry(string);
+    callback offline-clear();
+    callback clear-media-cache();
+    callback episode-prev();
+    callback episode-next();
+    callback player-toggle-quality();
+    callback player-close-quality();
+    callback player-pick-quality(int);
+    callback player-toggle-play();
+    callback player-prev();
+    callback player-next();
+    callback player-seek(float);
+    callback player-cycle-speed();
+    callback player-volume-changed(float);
+    callback player-activity();
+    callback player-skip-intro();
+    callback player-toggle-fullscreen();
+    callback retry-home();
+    callback retry-search();
+    callback retry-detail();
+    callback retry-player();
+    callback theatre-tab-clicked(int);
+    callback theatre-load-more();
+    callback theatre-refresh();
+    callback retry-theatre();
+    callback theatre-filter-open-dim(string);
+    callback theatre-filter-pick(string);
+    callback theatre-filter-close();
+    callback theatre-filter-reset();
+    callback profile-resume(string, int);
+    callback clear-play-history();
+    callback retry-profile();
+    callback profile-open-login();
+    callback profile-logout();
+    callback login-close();
+    callback login-tab-changed(int);
+    callback login-qr-refresh();
+    callback login-sms-send(string);
+    callback login-sms-login(string, string);
+    callback login-sms-continue();
+    callback settings-clear-search-history();
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: Theme.bg;
+
+        VerticalLayout {
+            spacing: 0px;
+
+            // ================= 标题栏 =================
+            Rectangle {
+                height: 40px;
+                background: Theme.titlebar;
+                Rectangle {
+                    y: parent.height - 1px;
+                    width: 100%;
+                    height: 1px;
+                    background: rgba(255, 255, 255, 0.05);
+                }
+
+                HorizontalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width - 132px;
+                    height: 100%;
+                    padding-left: 15px;
+                    spacing: 9px;
+                    cross-axis-alignment: center;
+                    Rectangle {
+                        width: 19px;
+                        height: 19px;
+                        border-radius: 6px;
+                        background: Theme.grad;
+                        Icon { kind: 4; sz: 10px; x: 5px; y: 5px; }
+                    }
+                    Text { text: "红果短剧"; font-size: 12px; color: #8f96a6; letter-spacing: 0.6px; vertical-alignment: center; }
+                }
+
+                // 拖动区域（位于按钮下层）：按下左键即进入 Win32 拖动，双击切换最大化
+                drag-area := TouchArea {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width - 132px;
+                    height: 100%;
+                    pointer-event(ev) => {
+                        if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                            root.drag-main();
+                        }
+                    }
+                }
+
+                WinBtn { x: parent.width - 132px; y: 0px; kind: 18; clicked => { root.win-minimize(); } }
+                WinBtn { x: parent.width - 88px; y: 0px; kind: 19; clicked => { root.win-maximize(); } }
+                WinBtn { x: parent.width - 44px; y: 0px; kind: 17; danger: true; clicked => { root.win-close(); } }
+            }
+
+            // ================= 主体 =================
+            Rectangle {
+                vertical-stretch: 1;
+                background: transparent;
+
+                // 登录页：整页铺满（独立于常规侧栏壳，标题栏保留）
+                LoginPage {
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                    visible: root.page == 7;
+                    tab: root.login-tab;
+                    qr-image: root.login-qr-image;
+                    qr-has-image: root.login-qr-has-image;
+                    qr-loading: root.login-qr-loading;
+                    qr-dimmed: root.login-qr-dimmed;
+                    qr-overlay-title: root.login-qr-overlay-title;
+                    qr-overlay-sub: root.login-qr-overlay-sub;
+                    qr-show-refresh: root.login-qr-show-refresh;
+                    qr-status-title: root.login-qr-status-title;
+                    qr-status-sub: root.login-qr-status-sub;
+                    status-error: root.login-status-error;
+                    sms-phone <=> root.login-sms-phone;
+                    sms-code <=> root.login-sms-code;
+                    sms-busy: root.login-sms-busy;
+                    sms-retry: root.login-sms-retry;
+                    sms-phase: root.login-sms-phase;
+                    sms-has-verification: root.login-sms-has-verification;
+                    sms-verify-destination: root.login-sms-verify-destination;
+                    sms-verify-content: root.login-sms-verify-content;
+                    sms-verify-expires-label: root.login-sms-verify-expires-label;
+                    sms-error: root.login-sms-error;
+                    sms-send-label: root.login-sms-send-label;
+                    sms-login-label: root.login-sms-login-label;
+                    sms-continue-label: root.login-sms-continue-label;
+                    sms-hint: root.login-sms-hint;
+                    close => { root.login-close(); }
+                    tab-changed(t) => { root.login-tab-changed(t); }
+                    qr-refresh => { root.login-qr-refresh(); }
+                    sms-send(phone) => { root.login-sms-send(phone); }
+                    sms-login(phone, code) => { root.login-sms-login(phone, code); }
+                    sms-continue => { root.login-sms-continue(); }
+                }
+
+                // 播放器：整页铺满
+                PlayerPage {
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                    visible: root.page == 4;
+                    title: root.player-title;
+                    episode-line: root.player-episode-line;
+                    quality-label: root.player-quality-label;
+                    center-big: root.player-center-big;
+                    center-note: root.player-center-note;
+                    track-info: root.player-track-info;
+                    caption: root.player-caption;
+                    time-label: root.player-time-label;
+                    progress: root.player-progress;
+                    loading: root.player-loading;
+                    error: root.player-error;
+                    frame: root.player-frame;
+                    has-frame: root.player-has-frame;
+                    paused: root.player-paused;
+                    ended: root.player-ended;
+                    quality-open: root.player-quality-open;
+                    quality-options: root.player-qualities;
+                    ended-label: root.player-ended-label;
+                    speed-label: root.player-speed-label;
+                    volume: root.player-volume;
+                    controls-visible: root.player-controls-visible;
+                    fullscreen: root.player-fullscreen;
+                    back => { root.player-back(); }
+                    open-mini => { root.open-mini(); }
+                    toggle-quality-menu => { root.player-toggle-quality(); }
+                    close-quality-menu => { root.player-close-quality(); }
+                    pick-quality(idx) => { root.player-pick-quality(idx); }
+                    retry => { root.retry-player(); }
+                    toggle-play => { root.player-toggle-play(); }
+                    prev-episode => { root.player-prev(); }
+                    next-episode => { root.player-next(); }
+                    seek(f) => { root.player-seek(f); }
+                    cycle-speed => { root.player-cycle-speed(); }
+                    volume-changed(r) => { root.player-volume-changed(r); }
+                    activity => { root.player-activity(); }
+                    skip-intro => { root.player-skip-intro(); }
+                    toggle-fullscreen => { root.player-toggle-fullscreen(); }
+                }
+
+                // 常规壳：侧栏 + 顶栏 + 页面
+                HorizontalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: 100%;
+                    height: 100%;
+                    spacing: 0px;
+                    visible: root.page != 4 && root.page != 7;
+
+                    // 侧栏
+                    Rectangle {
+                        width: 196px;
+                        height: 100%;
+                        background: Theme.side;
+                        Rectangle { x: parent.width - 1px; y: 0px; width: 1px; height: 100%; background: rgba(255, 255, 255, 0.05); }
+                        VerticalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            padding-top: 14px;
+                            padding-bottom: 14px;
+                            spacing: 5px;
+                            Text { text: "浏 览"; font-size: 10.5px; color: #565d6d; letter-spacing: 2px; }
+                            NavItem { label: "首页"; icon: 0; active: root.page == 0; clicked => { root.page = 0; } }
+                            NavItem { label: "剧场"; icon: 1; active: root.page == 1; clicked => { root.page = 1; } }
+                            NavItem { label: "搜索"; icon: 2; active: root.page == 2; clicked => { root.page = 2; } }
+                            NavItem { label: "我的"; icon: 3; active: root.page == 3; dot: true; clicked => { root.page = 3; } }
+                            NavItem { label: "云片单"; icon: 11; active: root.page == 8; clicked => { root.page = 8; } }
+                            Rectangle { vertical-stretch: 1; background: transparent; }
+                            NavItem { label: "设置"; icon: 9; active: root.page == 9; clicked => { root.page = 9; } }
+                        }
+                    }
+
+                    // 主区域
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 0px;
+
+                        // 顶栏
+                        Rectangle {
+                            height: 62px;
+                            background: Theme.bg;
+                            HorizontalLayout {
+                                padding-left: 26px;
+                                padding-right: 26px;
+                                spacing: 14px;
+                                cross-axis-alignment: center;
+                                if root.page == 6 : IconButton { icon: 25; sz: 13px; width: 30px; height: 30px; clicked => { root.detail-back(); } }
+                                Text {
+                                    text: root.page == 0 ? "首页" : root.page == 1 ? "剧场" : root.page == 2 ? "搜索" : root.page == 3 ? "我的" : root.page == 5 ? "M0 验证台" : root.page == 7 ? "登录" : root.page == 8 ? "云片单" : root.page == 9 ? "设置" : "剧集详情";
+                                    font-size: 19px;
+                                    font-weight: 700;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 380px;
+                                    height: 38px;
+                                    border-radius: 12px;
+                                    background: #171a22;
+                                    border-width: 1px;
+                                    border-color: Theme.line;
+                                    HorizontalLayout {
+                                        padding-left: 13px;
+                                        padding-right: 10px;
+                                        spacing: 10px;
+                                        cross-axis-alignment: center;
+                                        Icon { kind: 2; sz: 14px; alpha: 0.6; }
+                                        Text { text: root.search-query != "" ? root.search-query : "搜索剧名、演员、题材"; font-size: 12.5px; color: root.search-query != "" ? Theme.text : #6e7585; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; wrap: no-wrap; }
+                                        Rectangle {
+                                            width: 40px;
+                                            height: 20px;
+                                            border-radius: 6px;
+                                            border-width: 1px;
+                                            border-color: rgba(255, 255, 255, 0.1);
+                                            background: rgba(255, 255, 255, 0.03);
+                                            Text { width: 100%; height: 100%; text: "Ctrl K"; font-size: 10.5px; color: #7d8496; horizontal-alignment: center; vertical-alignment: center; }
+                                        }
+                                    }
+                                    TouchArea { clicked => { root.page = 2; } }
+                                }
+                                Rectangle { horizontal-stretch: 1; background: transparent; }
+                                Rectangle {
+                                    width: 34px;
+                                    height: 34px;
+                                    border-radius: 10px;
+                                    background: rgba(255, 255, 255, 0.04);
+                                    border-width: 1px;
+                                    border-color: Theme.line;
+                                    Icon { kind: 10; sz: 16px; x: 8px; y: 8px; alpha: 0.8; }
+                                }
+                                Rectangle {
+                                    width: 32px;
+                                    height: 32px;
+                                    border-radius: 16px;
+                                    border-width: 1.5px;
+                                    border-color: rgba(255, 255, 255, 0.18);
+                                    background: @linear-gradient(140deg, #4d2b6e 0%, #ff5b47 100%);
+                                    Text { width: 100%; height: 100%; text: root.profile-user-avatar; font-size: 12.5px; font-weight: 600; color: white; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                            }
+                        }
+
+                        // 页面容器
+                        Rectangle {
+                            vertical-stretch: 1;
+                            background: transparent;
+
+                            HomePage {
+                                x: 0px; y: 0px; width: 100%; height: 100%;
+                                visible: root.page == 0;
+                                status: root.home-status;
+                                status-error: root.home-status-error;
+                                hero-title: root.hero-title;
+                                hero-pill1: root.hero-pill1;
+                                hero-pill2: root.hero-pill2;
+                                hero-pill3: root.hero-pill3;
+                                hero-meta1: root.hero-meta1;
+                                hero-meta2: root.hero-meta2;
+                                hero-meta3: root.hero-meta3;
+                                hero-desc: root.hero-desc;
+                                cover1: root.hero-cover1;
+                                cover2: root.hero-cover2;
+                                cover3: root.hero-cover3;
+                                recommendations: root.home-recommendations;
+                                rank-rows: root.home-rank-rows;
+                                open-detail(sid) => { root.open-detail(sid); }
+                                open-player => { root.page = 4; }
+                                hero-play => { root.hero-play(); }
+                                retry => { root.retry-home(); }
+                            }
+                            TheatrePage {
+                                x: 0px; y: 0px; width: 100%; height: 100%;
+                                visible: root.page == 1;
+                                status: root.theatre-status;
+                                status-error: root.theatre-status-error;
+                                tab: root.theatre-tab;
+                                items: root.theatre-items;
+                                loading: root.theatre-loading;
+                                show-empty: root.theatre-show-empty;
+                                empty-hint: root.theatre-empty-hint;
+                                has-more: root.theatre-has-more;
+                                count-label: root.theatre-count-label;
+                                more-label: root.theatre-more-label;
+                                filters: root.theatre-filters;
+                                filter-options: root.theatre-filter-options;
+                                filter-open: root.theatre-filter-open;
+                                filter-selected: root.theatre-filter-selected;
+                                filter-title: root.theatre-filter-title;
+                                filter-active: root.theatre-filter-active;
+                                filter-open-key: root.theatre-filter-open-key;
+                                open-detail(sid) => { root.open-detail(sid); }
+                                tab-clicked(i) => { root.theatre-tab-clicked(i); }
+                                load-more => { root.theatre-load-more(); }
+                                refresh => { root.theatre-refresh(); }
+                                retry => { root.retry-theatre(); }
+                                filter-open-dim(key) => { root.theatre-filter-open-dim(key); }
+                                filter-pick(value) => { root.theatre-filter-pick(value); }
+                                filter-close => { root.theatre-filter-close(); }
+                                filter-reset => { root.theatre-filter-reset(); }
+                            }
+                            SearchPage {
+                                x: 0px; y: 0px; width: 100%; height: 100%;
+                                visible: root.page == 2;
+                                query <=> root.search-query;
+                                status: root.search-status;
+                                status-error: root.search-status-error;
+                                result-label: root.search-result-label;
+                                show-empty: root.search-show-empty;
+                                empty-hint: root.search-empty-hint;
+                                items: root.search-items;
+                                history: root.search-history;
+                                has-history: root.search-has-history;
+                                hot-words: root.hot-words;
+                                hot-empty: root.hot-empty;
+                                has-more: root.search-has-more;
+                                loading: root.search-loading;
+                                more-label: root.search-more-label;
+                                open-detail(sid) => { root.open-detail(sid); }
+                                search(q) => { root.search-requested(q); }
+                                load-more => { root.search-load-more(); }
+                                retry => { root.retry-search(); }
+                            }
+                            ProfilePage {
+                                x: 0px; y: 0px; width: 100%; height: 100%;
+                                visible: root.page == 3;
+                                status: root.profile-status;
+                                status-error: root.profile-status-error;
+                                user-name: root.profile-user-name;
+                                user-badge: root.profile-user-badge;
+                                user-avatar: root.profile-user-avatar;
+                                user-sub1: root.profile-user-sub1;
+                                user-sub2: root.profile-user-sub2;
+                                stats: root.profile-stats;
+                                continues: root.profile-continues;
+                                has-continues: root.profile-has-continues;
+                                latest-list: root.profile-latest;
+                                has-latest: root.profile-has-latest;
+                                latest-empty: root.profile-latest-empty;
+                                calendar: root.profile-calendar;
+                                calendar-month: root.profile-calendar-month;
+                                has-calendar-feature: root.profile-has-calendar-feature;
+                                calendar-feature: root.profile-calendar-feature;
+                                calendar-feature-sub: root.profile-calendar-feature-sub;
+                                offline-rows: root.profile-offline;
+                                has-offline: root.profile-has-offline;
+                                offline-summary: root.profile-offline-summary;
+                                offline-any: root.profile-offline-any;
+                                media-cache-summary: root.profile-media-cache-summary;
+                                media-cache-removable: root.profile-media-cache-removable;
+                                logged-in: root.profile-logged-in;
+                                account-pill: root.profile-account-pill;
+                                open-detail(sid) => { root.open-detail(sid); }
+                                resume(sid, ep) => { root.profile-resume(sid, ep); }
+                                clear-history => { root.clear-play-history(); }
+                                play-offline(sid, ep) => { root.offline-play(sid, ep); }
+                                remove-offline(sid) => { root.offline-remove(sid); }
+                                retry-offline(sid) => { root.offline-retry(sid); }
+                                clear-offline => { root.offline-clear(); }
+                                clear-media-cache => { root.clear-media-cache(); }
+                                open-login => { root.profile-open-login(); }
+                                logout => { root.profile-logout(); }
+                                retry => { root.retry-profile(); }
+                            }
+                            CloudPage {
+                                x: 0px; y: 0px; width: 100%; height: 100%;
+                                visible: root.page == 8;
+                                tab: root.cloud-tab;
+                                status: root.cloud-status;
+                                status-error: root.cloud-status-error;
+                                loading: root.cloud-loading;
+                                busy: root.cloud-busy;
+                                logged-in: root.profile-logged-in;
+                                items: root.cloud-items;
+                                empty-hint: root.cloud-empty-hint;
+                                action-label: root.cloud-action-label;
+                                show-action: root.cloud-show-action;
+                                has-more: root.cloud-has-more;
+                                more-label: root.cloud-more-label;
+                                count-label: root.cloud-count-label;
+                                has-prev-page: root.cloud-has-prev-page;
+                                has-next-page: root.cloud-has-next-page;
+                                page-label: root.cloud-page-label;
+                                sync-summary: root.cloud-sync-summary;
+                                sync-message: root.cloud-sync-message;
+                                sync-ready: root.cloud-sync-ready;
+                                tab-clicked(t) => { root.cloud-tab-clicked(t); }
+                                refresh => { root.cloud-refresh(); }
+                                pending => { root.cloud-pending(); }
+                                open-login => { root.cloud-open-login(); }
+                                open-detail(sid) => { root.cloud-open-detail(sid); }
+                                row-action(sid) => { root.cloud-row-action(sid); }
+                                load-more => { root.cloud-load-more(); }
+                                page-prev => { root.cloud-page-prev(); }
+                                page-next => { root.cloud-page-next(); }
+                                sync-preview => { root.cloud-sync-preview(); }
+                                sync-commit => { root.cloud-sync-commit(); }
+                            }
+                            SettingsPage {
+                                x: 0px; y: 0px; width: 100%; height: 100%;
+                                visible: root.page == 9;
+                                status: root.settings-status;
+                                status-error: root.settings-status-error;
+                                cache-summary: root.profile-media-cache-summary;
+                                cache-removable: root.profile-media-cache-removable;
+                                clear-media-cache => { root.clear-media-cache(); }
+                                clear-play-history => { root.clear-play-history(); }
+                                clear-search-history => { root.settings-clear-search-history(); }
+                            }
+                            LabPage {
+                                x: 0px; y: 0px; width: 100%; height: 100%;
+                                visible: root.page == 5;
+                                ime-text <=> root.ime-text;
+                                video-frame: root.video-frame;
+                                has-frame: root.has-frame;
+                                video-running: root.video-running;
+                                video-status: root.video-status;
+                                video-log: root.video-log;
+                                mini-status: root.mini-status;
+                                env-info: root.env-info;
+                                toggle-video => { root.toggle-video(); }
+                                open-mini => { root.open-mini(); }
+                                close-mini => { root.close-mini(); }
+                                ime-edited => { root.ime-edited(); }
+                            }
+                            DetailPage {
+                                x: 0px; y: 0px; width: 100%; height: 100%;
+                                visible: root.page == 6;
+                                status: root.detail-status;
+                                status-error: root.detail-status-error;
+                                title: root.detail-title;
+                                meta-line: root.detail-meta-line;
+                                tags-line: root.detail-tags-line;
+                                intro: root.detail-intro;
+                                tags: root.detail-tags;
+                                cover: root.detail-cover;
+                                actor-line: root.detail-actor-line;
+                                type-line: root.detail-type-line;
+                                release-line: root.detail-release-line;
+                                play-line: root.detail-play-line;
+                                ep-meta: root.detail-ep-meta;
+                                ep-row1: root.detail-ep-row1;
+                                ep-row2: root.detail-ep-row2;
+                                ep-row3: root.detail-ep-row3;
+                                ep-row4: root.detail-ep-row4;
+                                ep-row5: root.detail-ep-row5;
+                                has-prev-page: root.detail-has-prev-page;
+                                has-next-page: root.detail-has-next-page;
+                                page-label: root.detail-page-label;
+                                focus-title: root.detail-focus-title;
+                                focus-hint: root.detail-focus-hint;
+                                focus-ep: root.detail-focus-ep;
+                                related: root.detail-related;
+                                cache-mode: root.detail-cache-mode;
+                                ep-hint: root.detail-ep-hint;
+                                fav-on: root.detail-fav-on;
+                                follow-on: root.detail-follow-on;
+                                reserve-on: root.detail-reserve-on;
+                                back => { root.detail-back(); }
+                                open-detail(sid) => { root.open-detail(sid); }
+                                play-episode(n) => { root.play-episode(n); }
+                                cache-episode(n) => { root.detail-cache-episode(n); }
+                                cache-all-episodes => { root.detail-cache-all(); }
+                                toggle-cache-mode => { root.detail-toggle-cache(); }
+                                toggle-favorite => { root.detail-toggle-favorite(); }
+                                toggle-follow => { root.detail-toggle-follow(); }
+                                toggle-reserve => { root.detail-toggle-reserve(); }
+                                episode-prev => { root.episode-prev(); }
+                                episode-next => { root.episode-next(); }
+                                retry => { root.retry-detail(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================ 小窗播放器 ============================
+export component MiniWindow inherits Window {
+    title: "红果短剧 · 小窗";
+    width: 600px;
+    height: 180px;
+    always-on-top: true;
+    no-frame: true;
+    background: #14161d;
+    default-font-family: "Noto Sans SC";
+    default-font-size: 14px;
+
+    in property <image> frame;
+    in property <bool> has-frame: false;
+    in property <bool> paused: false;
+    in property <string> title-text: "红果短剧";
+    in property <string> episode-line: "";
+    in property <float> progress: 0.0;
+    in property <string> time-label: "00:00 / --:00";
+
+    callback close-mini();
+    callback restore-main();
+    callback drag-mini();
+    callback toggle-play();
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #14161d;
+        border-width: 1px;
+        border-color: rgba(255, 255, 255, 0.13);
+
+        // 拖动区域置于底层，按钮在上层
+        TouchArea {
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            height: 100%;
+            pointer-event(ev) => {
+                if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                    root.drag-mini();
+                }
+            }
+        }
+
+        HorizontalLayout {
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            height: 100%;
+            spacing: 0px;
+
+            Rectangle {
+                width: 212px;
+                height: 100%;
+                clip: true;
+                if root.has-frame : Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.frame;
+                    image-fit: cover;
+                }
+                if !root.has-frame : CoverArt {
+                    width: 100%;
+                    height: 100%;
+                    glyph: "剧";
+                    glyph-size: 64px;
+                }
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 20px;
+                    background: rgba(10, 12, 17, 0.5);
+                    border-width: 1px;
+                    border-color: rgba(255, 255, 255, 0.42);
+                    Icon { kind: root.paused ? 4 : 5; sz: 16px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                    TouchArea { clicked => { root.toggle-play(); } }
+                }
+                Rectangle {
+                    x: 10px;
+                    y: parent.height - 26px;
+                    width: 86px;
+                    height: 18px;
+                    border-radius: 5px;
+                    background: rgba(0, 0, 0, 0.55);
+                    Text { width: 100%; height: 100%; text: root.time-label; font-size: 9.5px; font-family: "Segoe UI"; color: white; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+
+            VerticalLayout {
+                padding-left: 16px;
+                padding-right: 14px;
+                padding-top: 13px;
+                padding-bottom: 11px;
+                spacing: 0px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 5px;
+                        Text { text: root.title-text; font-size: 14.5px; font-weight: 600; color: Theme.text; overflow: elide; wrap: no-wrap; }
+                        Text { text: root.episode-line; font-size: 11.5px; color: Theme.sub; overflow: elide; wrap: no-wrap; }
+                    }
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 7px;
+                        background: rgba(255, 255, 255, 0.05);
+                        Icon { kind: 17; sz: 12px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                        TouchArea { clicked => { root.close-mini(); } }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; background: transparent; }
+                Rectangle {
+                    height: 3px;
+                    border-radius: 2px;
+                    background: rgba(255, 255, 255, 0.12);
+                    Rectangle { x: 0px; width: parent.width * root.progress; height: 100%; border-radius: 2px; background: Theme.grad; }
+                }
+                Rectangle { height: 9px; background: transparent; }
+                HorizontalLayout {
+                    height: 36px;
+                    spacing: 6px;
+                    cross-axis-alignment: center;
+                    Rectangle { width: 30px; height: 30px; Icon { kind: 6; sz: 16px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
+                    Rectangle {
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 18px;
+                        background: Theme.grad;
+                        Icon { kind: root.paused ? 4 : 5; sz: 15px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                        TouchArea { clicked => { root.toggle-play(); } }
+                    }
+                    Rectangle { width: 30px; height: 30px; Icon { kind: 7; sz: 16px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
+                    Rectangle { horizontal-stretch: 1; background: transparent; }
+                    Rectangle {
+                        width: 44px;
+                        height: 22px;
+                        border-radius: 5px;
+                        background: rgba(255, 75, 62, 0.13);
+                        border-width: 1px;
+                        border-color: rgba(255, 75, 62, 0.24);
+                        Text { width: 100%; height: 100%; text: "置顶"; font-size: 9.5px; color: #ff9c7b; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    Rectangle {
+                        width: 30px;
+                        height: 30px;
+                        Icon { kind: 16; sz: 15px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                        TouchArea { clicked => { root.restore-main(); } }
+                    }
+                }
+            }
+        }
+    }
+}

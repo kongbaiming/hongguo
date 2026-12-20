@@ -1,0 +1,20 @@
+[package]
+name = "hg-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hg-sign = { path = "../hg-sign" }
+hg-store = { path = "../hg-store" }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+aes.workspace = true
+base64.workspace = true
+flate2.workspace = true
+hex.workspace = true
+md-5.workspace = true
+sha2.workspace = true
+rand.workspace = true
+uuid.workspace = true

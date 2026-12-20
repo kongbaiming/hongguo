@@ -1,0 +1,1275 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>红果短剧 · Rust 客户端设计预览</title>
+<style>
+:root{
+  --bg:#0d0e12; --panel:#15171e; --panel2:#1a1d26; --panel3:#20242f;
+  --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.12);
+  --text:#f2f4f8; --sub:#9aa1b2; --mute:#666d7f;
+  --accent:#ff4b3e; --accent2:#ff7a45;
+  --grad:linear-gradient(135deg,#ff7a45 0%,#ff3b4e 100%);
+  --grad-soft:linear-gradient(90deg,rgba(255,122,69,.16),rgba(255,59,78,.03));
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:#06070a;color:var(--text);font-family:"Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:default}
+h1,h2,h3,p{margin:0}
+a{text-decoration:none;color:inherit}
+
+/* gallery */
+.gallery{padding:30px 28px 12px}
+.gallery-head{max-width:1420px;margin:0 0 22px 4px}
+.gallery-head .gh-kicker{font-size:12px;letter-spacing:3px;color:#ff8a64;font-weight:600;margin-bottom:8px}
+.gallery-head h1{font-size:28px;font-weight:700;letter-spacing:.5px}
+.gallery-head p{font-size:13px;color:#8b91a2;margin-top:8px}
+.tokens{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.token{display:flex;align-items:center;gap:8px;font-size:11px;color:#9aa1b2;background:#12141b;border:1px solid rgba(255,255,255,.07);padding:6px 10px;border-radius:999px}
+.token i{width:12px;height:12px;border-radius:50%;display:block}
+.frame{display:none}
+body.single .frame.on{display:block;line-height:0}
+body.single .frame.on .app{line-height:1.4}
+body.single .frame-head{display:none}
+body.single .gallery-head{display:none}
+body.single .gallery{padding:0}
+.frame-head{display:flex;align-items:baseline;gap:10px;padding:0 4px 10px;line-height:1.4}
+.frame-head b{font-size:14px;font-weight:600;color:#e9ebf1}
+.frame-head span{font-size:11.5px;color:#6f7686}
+body:not(.single) .frame{display:inline-block;vertical-align:top;margin:0 22px 26px 0}
+@media(min-width:2400px){ body:not(.single) .frame{margin-right:26px} }
+
+/* app frame */
+.app{width:1440px;height:900px;background:var(--bg);position:relative;overflow:hidden;line-height:1.4;font-size:14px;color:var(--text);border-radius:0}
+.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.sm{width:14px;height:14px}
+.ic.xs{width:12px;height:12px}
+.ic.fill{fill:currentColor;stroke:none}
+.ic.thin{stroke-width:1.5}
+
+/* title bar */
+.titlebar{height:40px;display:flex;align-items:center;background:#0b0c10;border-bottom:1px solid rgba(255,255,255,.05);position:relative;z-index:5}
+.tb-left{display:flex;align-items:center;gap:9px;padding-left:15px;flex:1;min-width:0}
+.logo{width:19px;height:19px;border-radius:6px;background:var(--grad);display:grid;place-items:center;box-shadow:0 3px 10px -2px rgba(255,75,62,.6)}
+.logo svg{width:10px;height:10px;fill:#fff;stroke:none}
+.tb-title{font-size:12px;color:#8f96a6;letter-spacing:.6px}
+.tb-back{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#c9cedb;background:rgba(255,255,255,.06)}
+.win{display:flex;height:100%}
+.wbtn{width:44px;height:100%;display:grid;place-items:center;color:#7c8394}
+.wbtn.close{color:#8f96a6}
+
+/* layout */
+.shell{display:flex;height:calc(100% - 40px)}
+.side{width:196px;flex:none;padding:14px 12px 14px;display:flex;flex-direction:column;background:#0f1116;border-right:1px solid rgba(255,255,255,.05)}
+.navlabel{font-size:10.5px;color:#565d6d;letter-spacing:2px;padding:2px 12px 9px}
+.nav{display:flex;align-items:center;gap:12px;height:44px;padding:0 12px;border-radius:12px;color:#a3aab9;font-size:14px;margin-bottom:5px;position:relative}
+.nav.on{background:var(--grad-soft);color:#ff9c7b;font-weight:600}
+.nav.on::before{content:"";position:absolute;left:-12px;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:var(--grad)}
+.nav .ndot{width:6px;height:6px;border-radius:50%;background:var(--accent);margin-left:auto;box-shadow:0 0 0 3px rgba(255,75,62,.18)}
+.nav .ncount{margin-left:auto;font-size:10.5px;color:#ff9c7b;background:rgba(255,75,62,.14);padding:2px 7px;border-radius:999px;font-weight:500}
+.side-space{flex:1}
+.themecard{height:44px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#98a0b0;font-size:12.5px;margin-bottom:8px}
+.switch{width:32px;height:18px;border-radius:999px;background:rgba(255,255,255,.14);position:relative;flex:none}
+.switch i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.switch.on{background:var(--grad)}
+.switch.on i{left:16px}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{height:62px;flex:none;display:flex;align-items:center;padding:0 26px;gap:14px}
+.page-title{font-size:19px;font-weight:700;letter-spacing:.3px;flex:none}
+.searchpill{width:380px;height:38px;border-radius:12px;background:#171a22;border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 13px;color:#6e7585;font-size:12.5px;margin-left:10px}
+.searchpill .kbd{margin-left:auto;font-size:10.5px;color:#7d8496;border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:2px 6px;background:rgba(255,255,255,.03);letter-spacing:.4px}
+.searchpill.active{border-color:rgba(255,122,69,.5);box-shadow:0 0 0 3px rgba(255,75,62,.1);color:#e7e9ef}
+.searchpill .caret{width:1.5px;height:15px;background:#ff7a45;margin-left:1px}
+.searchpill .clear{margin-left:auto;color:#6c7384}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.iconbtn{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#9aa1b2;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.avatar{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:12.5px;font-weight:600;color:#fff;background:linear-gradient(140deg,#4d2b6e,#ff5b47);border:1.5px solid rgba(255,255,255,.18)}
+.content{flex:1;min-height:0;padding:2px 26px 20px;position:relative}
+.content.scroll{overflow:hidden}
+
+/* art (mock poster) */
+.art{position:absolute;inset:0;background:var(--a,#222);overflow:hidden}
+.art::before{content:"";position:absolute;inset:0;background:radial-gradient(115% 80% at 82% 2%,var(--b,rgba(255,255,255,.2)) 0%,transparent 56%),radial-gradient(80% 55% at 8% 100%,rgba(0,0,0,.55) 0%,transparent 62%)}
+.art::after{content:"";position:absolute;inset:-40% -30%;background:linear-gradient(112deg,transparent 42%,rgba(255,255,255,.09) 50%,transparent 58%)}
+.art .glyph{position:absolute;right:-8px;bottom:-16px;font-family:"Noto Serif SC","SimSun","Songti SC",serif;font-weight:800;font-size:92px;line-height:1;color:rgba(255,255,255,.15);letter-spacing:-8px;user-select:none}
+.art .glyph.sm{font-size:56px;right:-4px;bottom:-8px}
+.t1{--a:linear-gradient(155deg,#4d2158 0%,#1a1022 72%);--b:rgba(255,122,69,.42)}
+.t2{--a:linear-gradient(155deg,#0f3d57 0%,#08131d 75%);--b:rgba(80,190,255,.34)}
+.t3{--a:linear-gradient(155deg,#5c2416 0%,#1d0d08 75%);--b:rgba(255,94,58,.44)}
+.t4{--a:linear-gradient(155deg,#123e2f 0%,#07140f 75%);--b:rgba(60,220,160,.26)}
+.t5{--a:linear-gradient(155deg,#4d1c35 0%,#170a11 75%);--b:rgba(255,90,140,.34)}
+.t6{--a:linear-gradient(155deg,#272c62 0%,#0b0d20 75%);--b:rgba(120,130,255,.38)}
+.t7{--a:linear-gradient(155deg,#4f3a12 0%,#180f04 75%);--b:rgba(255,190,70,.38)}
+.t8{--a:linear-gradient(155deg,#1c3b4a 0%,#081117 75%);--b:rgba(90,210,255,.28)}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 16px;border-radius:11px;font-size:13px;font-weight:500;white-space:nowrap}
+.btn.lg{height:40px;padding:0 19px;font-size:13.5px;border-radius:12px}
+.btn.primary{background:var(--grad);color:#fff;font-weight:600;box-shadow:0 10px 22px -10px rgba(255,75,62,.8)}
+.btn.ghost{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.11);color:#dfe3ec}
+.btn.small{height:30px;padding:0 12px;font-size:12px;border-radius:9px}
+.btn.round{width:40px;padding:0;border-radius:12px}
+.btn.soft{background:rgba(255,75,62,.13);color:#ff9070;border:1px solid rgba(255,75,62,.28)}
+.pill{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;font-size:11px;background:rgba(255,255,255,.07);color:#cdd2de;white-space:nowrap}
+.pill.accent{background:var(--grad);color:#fff;font-weight:600}
+.pill.line{background:transparent;border:1px solid rgba(255,255,255,.14);color:#b9bfce}
+
+/* section heads */
+.sec-head{display:flex;align-items:center;gap:10px;height:26px;margin-bottom:12px}
+.sec-head h2{font-size:17px;font-weight:650;letter-spacing:.3px}
+.sec-head .sub{font-size:11.5px;color:var(--mute);margin-top:2px}
+.sec-head .more{margin-left:auto;font-size:12px;color:#8a91a2;display:flex;align-items:center;gap:4px}
+
+/* hero */
+.hero{height:224px;border-radius:22px;position:relative;overflow:hidden;background:linear-gradient(105deg,#2c131c 0%,#1b1018 42%,#0e0f16 100%);border:1px solid rgba(255,255,255,.08);margin-bottom:18px}
+.hero-glow{position:absolute;border-radius:50%;filter:blur(46px);pointer-events:none}
+.hero-glow.g1{width:420px;height:300px;left:-80px;top:-120px;background:rgba(255,75,62,.32)}
+.hero-glow.g2{width:380px;height:300px;right:80px;bottom:-180px;background:rgba(255,140,60,.22)}
+.hero-copy{position:absolute;left:34px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;z-index:2;max-width:640px}
+.hero-badges{display:flex;gap:7px;align-items:center}
+.hero h1{font-size:34px;font-weight:800;letter-spacing:1px;margin:11px 0 7px;text-shadow:0 4px 24px rgba(0,0,0,.5)}
+.hero-meta{display:flex;align-items:center;gap:7px;font-size:12px;color:#bfc4d1}
+.hero-meta .score{color:#ffb37a;font-weight:700;font-size:13.5px}
+.hero-meta .dot{width:3px;height:3px;border-radius:50%;background:#6a7080}
+.hero-desc{font-size:12.5px;color:#9ea4b4;line-height:1.75;margin:9px 0 15px;max-width:560px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hero-btns{display:flex;gap:10px;align-items:center}
+.fan{position:absolute;right:54px;top:0;bottom:0;width:380px;z-index:1}
+.fcard{position:absolute;width:128px;height:178px;border-radius:13px;overflow:hidden;border:1px solid rgba(255,255,255,.16);box-shadow:0 24px 38px -16px rgba(0,0,0,.95)}
+.fcard .art .glyph{font-size:64px;right:-4px;bottom:-10px}
+.f1{left:26px;top:31px;transform:rotate(-9deg)}
+.f2{left:136px;top:12px;z-index:2;box-shadow:0 28px 46px -14px rgba(0,0,0,.98),0 0 0 1px rgba(255,122,69,.2)}
+.f3{left:246px;top:34px;transform:rotate(9deg)}
+
+/* poster cards */
+.vgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+.vcard{min-width:0}
+.vcard .cover{height:236px;border-radius:14px;position:relative;overflow:hidden;background:#181b24;box-shadow:0 12px 24px -14px rgba(0,0,0,.8)}
+.vcard .cover .tag{position:absolute;top:8px;left:8px;height:20px;padding:0 8px;border-radius:6px;font-size:10px;display:inline-flex;align-items:center;background:rgba(8,9,13,.5);color:#fff;border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(8px);z-index:2}
+.vcard .cover .tag.hot{background:var(--grad);border-color:transparent;font-weight:600}
+.vcard .cover .eps{position:absolute;right:8px;bottom:8px;height:20px;padding:0 7px;border-radius:6px;font-size:10px;display:inline-flex;align-items:center;background:rgba(8,9,13,.48);color:#e4e7ee;backdrop-filter:blur(8px);z-index:2}
+.vcard .cover .play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;background:rgba(10,11,16,.52);border:1px solid rgba(255,255,255,.42);display:grid;place-items:center;color:#fff;backdrop-filter:blur(8px);z-index:3}
+.vcard .name{margin-top:9px;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#eef0f5}
+.vcard .meta{margin-top:3px;font-size:11.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vcard.hover .cover{box-shadow:0 18px 34px -12px rgba(0,0,0,.9),0 0 0 1.5px rgba(255,122,69,.6)}
+.vcard.hover{transform:translateY(-4px)}
+.vcard.hover .name{color:#ffb394}
+
+/* rank */
+.rank-row{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.rank-item{height:96px;border-radius:15px;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;gap:13px;padding:0 14px 0 12px}
+.rank-no{width:30px;font-size:27px;font-weight:800;font-style:italic;font-family:"Segoe UI",sans-serif;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;flex:none;text-align:center}
+.rank-thumb{width:58px;height:78px;border-radius:9px;overflow:hidden;position:relative;flex:none}
+.rank-thumb .glyph{font-size:26px;right:-2px;bottom:-4px;letter-spacing:0}
+.rank-info{min-width:0;flex:1}
+.rank-info .t{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rank-info .m{font-size:11.5px;color:var(--sub);margin-top:4px;display:flex;gap:6px;align-items:center}
+.rank-info .m em{font-style:normal;color:#ffb37a;font-weight:600}
+.rank-info .bar{height:3px;border-radius:2px;background:rgba(255,255,255,.08);margin-top:9px;overflow:hidden}
+.rank-info .bar i{display:block;height:100%;background:var(--grad);border-radius:2px}
+
+/* tabs & theatre */
+.page-head{height:34px;display:flex;align-items:center;gap:12px}
+.page-head h2{font-size:21px;font-weight:700}
+.page-head .psub{font-size:12px;color:var(--mute);margin-top:4px}
+.page-head .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.tabs{display:flex;align-items:center;gap:6px;margin-top:14px;height:36px}
+.tab{height:34px;padding:0 16px;border-radius:999px;display:inline-flex;align-items:center;font-size:13px;color:#9aa1b2;background:rgba(255,255,255,.04);border:1px solid transparent}
+.tab.on{background:var(--grad);color:#fff;font-weight:600;box-shadow:0 8px 18px -10px rgba(255,75,62,.8)}
+.tabs .count{margin-left:auto;font-size:12px;color:var(--mute)}
+.theatre-grid{margin-top:18px}
+.load-more{display:flex;justify-content:center;margin-top:20px}
+
+/* detail */
+.dt-wrap{position:relative;height:100%}
+.dt-bg{position:absolute;left:-60px;right:-60px;top:-60px;height:340px;overflow:hidden;z-index:0;opacity:.9}
+.dt-bg i{position:absolute;border-radius:50%;filter:blur(70px)}
+.dt-bg i:nth-child(1){width:460px;height:280px;left:120px;top:0;background:rgba(255,90,60,.28)}
+.dt-bg i:nth-child(2){width:420px;height:300px;left:520px;top:-40px;background:rgba(120,60,190,.22)}
+.dt-bg i:nth-child(3){width:380px;height:260px;right:60px;top:10px;background:rgba(40,150,190,.16)}
+.dt-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 0%,var(--bg) 92%)}
+.dt-top{position:relative;z-index:1;height:230px;display:flex;gap:24px;padding-top:10px}
+.dt-poster{width:152px;height:208px;border-radius:15px;overflow:hidden;position:relative;flex:none;box-shadow:0 22px 40px -16px rgba(0,0,0,.95),0 0 0 1px rgba(255,255,255,.12)}
+.dt-poster .glyph{font-size:84px}
+.dt-info{flex:1;min-width:0;padding-top:4px}
+.dt-info h1{font-size:30px;font-weight:800;letter-spacing:.6px}
+.dt-sub{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:#aab0c0;flex-wrap:wrap}
+.dt-sub .score{font-size:16px;font-weight:800;color:#ffb37a;font-family:"Segoe UI",sans-serif}
+.dt-sub .dot{width:3px;height:3px;border-radius:50%;background:#666d7f}
+.dt-tags{display:flex;gap:7px;margin-top:12px}
+.dt-tags .pill{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:#c8cdd9}
+.dt-desc{margin-top:12px;font-size:12.5px;line-height:1.8;color:#9da4b4;max-width:760px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dt-btns{display:flex;align-items:center;gap:10px;margin-top:16px}
+.dt-body{position:relative;z-index:1;display:flex;gap:20px;height:calc(100% - 244px);padding-top:10px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px}
+.eps-panel{flex:1;padding:17px 20px 16px;min-width:0}
+.eps-head{display:flex;align-items:center;gap:10px;height:28px}
+.eps-head h3{font-size:15px;font-weight:650}
+.eps-head .cnt{font-size:12px;color:var(--mute);margin-top:3px}
+.seg{margin-left:auto;display:flex;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:9px;padding:2px}
+.seg span{height:24px;padding:0 10px;display:inline-flex;align-items:center;font-size:11.5px;border-radius:7px;color:#8d94a5}
+.seg span.on{background:rgba(255,255,255,.1);color:#fff;font-weight:600}
+.eps-grid{display:grid;grid-template-columns:repeat(10,1fr);gap:8px;margin-top:14px}
+.ep{height:40px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06);display:grid;place-items:center;font-size:12.5px;color:#c0c5d3;position:relative;font-family:"Segoe UI","Microsoft YaHei UI",sans-serif}
+.ep.seen{color:#676e80;background:rgba(255,255,255,.02)}
+.ep.on{background:var(--grad);color:#fff;font-weight:700;border-color:transparent;box-shadow:0 8px 18px -8px rgba(255,75,62,.75)}
+.ep.on::after{content:"播放中";position:absolute;bottom:-16px;left:50%;transform:translateX(-50%);font-size:9.5px;color:#ff9c7b;white-space:nowrap;font-weight:500;letter-spacing:.2px}
+.eps-foot{display:flex;align-items:center;gap:8px;margin-top:26px;padding-top:13px;border-top:1px solid rgba(255,255,255,.06);font-size:11.5px;color:var(--mute)}
+.eps-foot .up{color:#ff9c7b;display:inline-flex;align-items:center;gap:5px}
+.eps-foot .expand{margin-left:auto;color:#a7aebe;display:inline-flex;align-items:center;gap:4px}
+.ep-highlight{margin-top:14px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.055);display:flex;align-items:center;gap:11px}
+.eh-thumb{width:66px;height:44px;border-radius:8px;overflow:hidden;position:relative;flex:none}
+.eh-thumb .glyph{font-size:24px;right:-2px;bottom:-5px;letter-spacing:0}
+.eh-t{font-size:12.5px;font-weight:600;color:#e6e9f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eh-s{font-size:11px;color:var(--sub);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dt-side{width:292px;flex:none;display:flex;flex-direction:column;gap:14px}
+.info-card{padding:15px 17px}
+.info-card h4{margin:0 0 10px;font-size:13.5px;font-weight:650}
+.kv{display:flex;gap:10px;font-size:12px;line-height:1.9;color:#8f96a7}
+.kv b{font-weight:400;color:#5f6678;width:36px;flex:none}
+.kv span{color:#b9bfce;min-width:0}
+.rec-card{padding:15px 17px;flex:1;min-height:0}
+.rec-card h4{margin:0 0 11px;font-size:13.5px;font-weight:650}
+.rec-row{display:flex;gap:11px;align-items:center;margin-bottom:11px}
+.rec-row:last-child{margin-bottom:0}
+.rec-thumb{width:46px;height:60px;border-radius:8px;overflow:hidden;position:relative;flex:none}
+.rec-thumb .glyph{font-size:22px;right:-2px;bottom:-4px;letter-spacing:0}
+.rec-row .rt{font-size:12.5px;font-weight:500;color:#dde1ea}
+.rec-row .rm{font-size:10.5px;color:var(--sub);margin-top:3px}
+
+/* search */
+.search-layout{display:flex;gap:22px;height:100%}
+.sl-left{width:338px;flex:none;display:flex;flex-direction:column}
+.hist-head,.hot-head{display:flex;align-items:center;font-size:13.5px;font-weight:650;height:22px}
+.hist-head .clearh{margin-left:auto;font-size:11.5px;color:var(--mute);font-weight:400;display:inline-flex;gap:4px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{height:29px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07);display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#bcc2d1}
+.chip.on{background:rgba(255,75,62,.13);border-color:rgba(255,75,62,.32);color:#ff9c7b}
+.hot-panel{margin-top:20px;padding:15px 16px 8px;flex:1;min-height:0}
+.hot-head .date{margin-left:auto;font-size:10.5px;color:var(--mute);font-weight:400}
+.hot-list{margin-top:9px}
+.hot-row{display:flex;align-items:center;gap:10px;height:35px;font-size:12.5px;color:#ccd1de;border-radius:8px;padding:0 6px;margin:0 -6px}
+.hot-row .no{width:16px;font-size:13px;font-weight:700;font-style:italic;color:#7c8395;font-family:"Segoe UI",sans-serif}
+.hot-row .no.top{color:#ff7a45}
+.hot-row .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hot-row .flag{margin-left:auto;font-size:9.5px;padding:1px 6px;border-radius:5px;flex:none;font-weight:600}
+.flag.f1{background:rgba(255,75,62,.18);color:#ff8a70}
+.flag.f2{background:rgba(255,160,60,.16);color:#ffb36b}
+.flag.f3{background:rgba(90,160,255,.14);color:#86b6ff}
+.sl-right{flex:1;min-width:0}
+.res-head{height:32px;display:flex;align-items:center;gap:9px}
+.res-head h3{font-size:15.5px;font-weight:650}
+.res-head .cnt{font-size:11.5px;color:var(--mute);margin-top:3px}
+.res-head .filters{margin-left:auto;display:flex;gap:4px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:9px;padding:2px}
+.res-head .filters span{height:24px;padding:0 10px;display:inline-flex;align-items:center;font-size:11.5px;color:#8d94a5;border-radius:7px}
+.res-head .filters span.on{background:rgba(255,255,255,.1);color:#fff;font-weight:600}
+.res-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:14px}
+.res-grid .vcard .cover{height:236px}
+
+/* profile */
+.pf-head{height:112px;border-radius:20px;position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line)}
+.pf-banner{position:absolute;inset:0;background:linear-gradient(100deg,rgba(255,75,62,.22),rgba(120,60,190,.14) 45%,transparent 78%),repeating-linear-gradient(115deg,rgba(255,255,255,.025) 0 2px,transparent 2px 22px)}
+.pf-banner::after{content:"";position:absolute;width:280px;height:280px;border-radius:50%;right:60px;top:-160px;background:radial-gradient(circle,rgba(255,122,69,.35),transparent 65%);filter:blur(10px)}
+.pf-main{position:absolute;inset:0;padding:0 24px;display:flex;align-items:center;gap:16px}
+.pf-avatar{width:64px;height:64px;border-radius:50%;background:linear-gradient(140deg,#4d2b6e,#ff5b47);border:2px solid rgba(255,255,255,.22);display:grid;place-items:center;font-size:25px;font-weight:700;box-shadow:0 10px 24px -10px rgba(0,0,0,.7)}
+.pf-name{display:flex;align-items:center;gap:9px}
+.pf-name h2{font-size:21px;font-weight:700}
+.pf-id{font-size:11.5px;color:var(--sub);margin-top:6px;display:flex;align-items:center;gap:7px}
+.pf-id .dot{width:3px;height:3px;border-radius:50%;background:#646b7c}
+.pf-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.pf-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:14px}
+.stat{height:80px;border-radius:16px;background:var(--panel);border:1px solid var(--line);padding:0 18px;display:flex;flex-direction:column;justify-content:center;position:relative;overflow:hidden}
+.stat .num{font-size:22px;font-weight:750;font-family:"Segoe UI","Microsoft YaHei UI",sans-serif;letter-spacing:.3px}
+.stat .num em{font-style:normal;font-size:11px;color:var(--mute);font-weight:400;margin-left:5px}
+.stat .lab{font-size:11.5px;color:var(--sub);margin-top:2px;display:flex;align-items:center;gap:6px}
+.stat .lab .ic{width:13px;height:13px;color:#ff8a64}
+.stat::after{content:"";position:absolute;right:-26px;top:-26px;width:86px;height:86px;border-radius:50%;background:radial-gradient(circle,rgba(255,122,69,.12),transparent 65%)}
+.pf-cols{display:flex;gap:16px;margin-top:14px;height:calc(100% - 252px)}
+.pf-col{display:flex;flex-direction:column;gap:14px;min-height:0}
+.pf-col.left{flex:1.22}
+.pf-col.right{flex:1}
+.pf-card{padding:15px 17px;overflow:hidden}
+.pf-card .ph{display:flex;align-items:center;height:22px;margin-bottom:10px}
+.pf-card .ph h4{font-size:13.5px;font-weight:650}
+.pf-card .ph .more{margin-left:auto;font-size:11.5px;color:var(--mute);display:inline-flex;align-items:center;gap:3px}
+.cont-row{display:flex;gap:13px;align-items:center;padding:9px 0}
+.cont-row + .cont-row{border-top:1px solid rgba(255,255,255,.05)}
+.cont-thumb{width:126px;height:72px;border-radius:10px;overflow:hidden;position:relative;flex:none}
+.cont-thumb .glyph{font-size:40px;right:-2px;bottom:-8px;letter-spacing:-2px}
+.cont-thumb .dur{position:absolute;right:6px;bottom:5px;font-size:9.5px;background:rgba(0,0,0,.55);padding:1px 5px;border-radius:4px;color:#fff}
+.cont-info{flex:1;min-width:0}
+.cont-info .t{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cont-info .s{font-size:11px;color:var(--mute);margin-top:4px}
+.cont-info .bar{height:3px;border-radius:2px;background:rgba(255,255,255,.09);margin-top:9px;overflow:hidden}
+.cont-info .bar i{display:block;height:100%;background:var(--grad);border-radius:2px}
+.cont-play{width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);display:grid;place-items:center;color:#fff;flex:none}
+.resv-row{display:flex;align-items:center;gap:12px;padding:8px 0}
+.resv-row + .resv-row{border-top:1px solid rgba(255,255,255,.05)}
+.resv-thumb{width:40px;height:54px;border-radius:7px;overflow:hidden;position:relative;flex:none}
+.resv-thumb .glyph{font-size:19px;right:-2px;bottom:-3px;letter-spacing:0}
+.resv-info{flex:1;min-width:0}
+.resv-info .t{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.resv-info .s{font-size:11px;color:var(--mute);margin-top:3px}
+.cal-week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:2px}
+.cal-day{height:58px;border-radius:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:rgba(255,255,255,.03);border:1px solid transparent;position:relative}
+.cal-day .w{font-size:10px;color:var(--mute)}
+.cal-day .d{font-size:13.5px;font-weight:600;color:#c8cdd9;font-family:"Segoe UI",sans-serif}
+.cal-day .dot{width:4px;height:4px;border-radius:50%;background:#ff7a45;position:absolute;bottom:6px}
+.cal-day.on{background:var(--grad);box-shadow:0 8px 18px -8px rgba(255,75,62,.7)}
+.cal-day.on .w,.cal-day.on .d{color:#fff}
+.cal-day.on .dot{background:#fff}
+.cal-item{display:flex;align-items:center;gap:10px;margin-top:11px;padding-top:10px;border-top:1px solid rgba(255,255,255,.06)}
+.cal-item .ct{font-size:12px;color:#d6dae4;font-weight:500}
+.cal-item .cs{font-size:10.5px;color:var(--mute);margin-top:2px}
+.dl-row{display:flex;align-items:center;gap:11px;padding:8px 0}
+.dl-row + .dl-row{border-top:1px solid rgba(255,255,255,.05)}
+.dl-thumb{width:46px;height:60px;border-radius:8px;overflow:hidden;position:relative;flex:none}
+.dl-thumb .glyph{font-size:22px;right:-2px;bottom:-4px;letter-spacing:0}
+.dl-info{flex:1;min-width:0}
+.dl-info .t{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dl-info .s{font-size:10.5px;color:var(--mute);margin-top:3px;display:flex;gap:6px}
+.dl-info .bar{height:3px;border-radius:2px;background:rgba(255,255,255,.09);margin-top:7px;overflow:hidden}
+.dl-info .bar i{display:block;height:100%;background:var(--grad);border-radius:2px}
+.dl-state{font-size:10.5px;color:#ff9c7b;flex:none}
+
+/* player */
+.stage{position:relative;height:calc(100% - 40px);overflow:hidden;background:radial-gradient(120% 95% at 72% 18%,#23485e 0%,#122330 36%,#0a0e14 72%,#07090d 100%)}
+.scene{position:absolute;inset:0;overflow:hidden}
+.scene i{position:absolute;display:block;border-radius:50%;filter:blur(60px)}
+.sc1{width:620px;height:520px;right:8%;top:-120px;background:rgba(60,150,200,.25)}
+.sc2{width:520px;height:460px;left:-6%;bottom:-100px;background:rgba(255,90,50,.22)}
+.sc3{width:360px;height:360px;left:32%;top:22%;background:rgba(255,170,90,.14)}
+.sil{position:absolute;left:50%;top:46%;width:560px;height:560px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 50% 38%,rgba(18,26,34,.92) 0%,rgba(10,15,20,.96) 46%,rgba(9,13,18,0) 72%)}
+.sil::after{content:"";position:absolute;left:20%;top:16%;width:64%;height:44%;border-radius:50%;border-top:2px solid rgba(170,225,255,.18);transform:rotate(-9deg)}
+.vignette{position:absolute;inset:0;background:radial-gradient(120% 100% at 50% 50%,transparent 45%,rgba(0,0,0,.55) 100%)}
+.subtitle{position:absolute;left:0;right:0;bottom:156px;text-align:center;font-size:21px;font-weight:500;color:#fff;letter-spacing:1px;text-shadow:0 2px 10px rgba(0,0,0,.85),0 0 2px rgba(0,0,0,.8)}
+.p-top{position:absolute;left:0;right:0;top:0;height:120px;padding:20px 26px 0;display:flex;align-items:flex-start;gap:14px;background:linear-gradient(180deg,rgba(0,0,0,.62),transparent);z-index:3}
+.p-back{width:38px;height:38px;border-radius:50%;background:rgba(10,12,17,.42);border:1px solid rgba(255,255,255,.16);display:grid;place-items:center;color:#fff;backdrop-filter:blur(10px);flex:none}
+.p-title{min-width:0}
+.p-title h2{font-size:19px;font-weight:650;letter-spacing:.4px;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+.p-title .ps{font-size:11.5px;color:rgba(255,255,255,.68);margin-top:5px;display:flex;align-items:center;gap:6px}
+.p-chip{margin-left:auto;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 13px;border-radius:999px;background:rgba(10,12,17,.42);border:1px solid rgba(255,255,255,.16);color:#e9ecf3;font-size:12px;backdrop-filter:blur(10px)}
+.p-bottom{position:absolute;left:0;right:0;bottom:0;height:196px;padding:0 34px 22px;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(0deg,rgba(0,0,0,.9) 0%,rgba(0,0,0,.42) 58%,transparent 100%);z-index:3}
+.prog{position:relative;height:22px;display:flex;align-items:center}
+.prog .track{position:relative;width:100%;height:4px;border-radius:3px;background:rgba(255,255,255,.22);overflow:visible}
+.prog .buf{position:absolute;left:0;top:0;height:100%;width:63%;background:rgba(255,255,255,.34);border-radius:3px}
+.prog .played{position:absolute;left:0;top:0;height:100%;width:42%;background:var(--grad);border-radius:3px}
+.prog .knob{position:absolute;left:42%;top:50%;width:12px;height:12px;border-radius:50%;background:#fff;transform:translate(-50%,-50%);box-shadow:0 0 0 4px rgba(255,75,62,.28),0 2px 8px rgba(0,0,0,.5)}
+.prog .tip{position:absolute;left:42%;bottom:24px;transform:translateX(-50%);font-size:11px;color:#fff;background:rgba(14,16,22,.85);border:1px solid rgba(255,255,255,.14);padding:3px 8px;border-radius:7px;backdrop-filter:blur(8px);font-family:"Segoe UI",sans-serif;letter-spacing:.3px}
+.p-ctrl{display:flex;align-items:center;gap:8px;margin-top:12px;height:48px}
+.p-play{width:46px;height:46px;border-radius:50%;background:var(--grad);display:grid;place-items:center;color:#fff;box-shadow:0 10px 24px -8px rgba(255,75,62,.85);margin-right:4px}
+.p-ib{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;color:#e8ebf2}
+.p-time{font-size:12px;color:rgba(255,255,255,.78);font-family:"Segoe UI",sans-serif;margin-left:6px;letter-spacing:.3px}
+.p-time em{font-style:normal;color:rgba(255,255,255,.45)}
+.p-right{margin-left:auto;display:flex;align-items:center;gap:7px}
+.p-pill{height:32px;padding:0 12px;border-radius:9px;display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#eef0f5;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.09)}
+.p-pill.on{background:rgba(255,75,62,.18);border-color:rgba(255,122,69,.45);color:#ffb394}
+.p-pill .ic{width:14px;height:14px}
+.p-div{width:1px;height:18px;background:rgba(255,255,255,.16);margin:0 4px}
+.vol{display:flex;align-items:center;gap:7px;color:#e8ebf2;padding:0 4px}
+.vol .vbar{width:62px;height:3px;border-radius:2px;background:rgba(255,255,255,.22);position:relative}
+.vol .vbar i{position:absolute;left:0;top:0;height:100%;width:64%;background:#fff;border-radius:2px}
+.qmenu{position:absolute;right:196px;bottom:86px;width:150px;padding:6px;border-radius:14px;background:rgba(20,22,30,.94);border:1px solid rgba(255,255,255,.12);box-shadow:0 22px 44px -12px rgba(0,0,0,.9);backdrop-filter:blur(18px);z-index:5}
+.qmenu .qt{font-size:10.5px;color:var(--mute);padding:5px 10px 4px;letter-spacing:.5px}
+.qitem{height:34px;border-radius:9px;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:12.5px;color:#cdd2de}
+.qitem .badge{margin-left:auto;font-size:9px;color:#ff9c7b;background:rgba(255,75,62,.14);padding:1px 5px;border-radius:4px}
+.qitem.on{background:rgba(255,75,62,.14);color:#ffb394;font-weight:600}
+.qitem .ic{width:14px;height:14px;margin-left:auto;color:#ff8a64}
+
+/* mini player */
+.desktop{height:calc(100% - 40px);position:relative;overflow:hidden;background:radial-gradient(70% 70% at 22% 18%,#3a2131 0%,transparent 60%),radial-gradient(60% 60% at 82% 76%,#1b3344 0%,transparent 62%),#0a0b0f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px}
+.desktop::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgba(255,255,255,.015) 0 1px,transparent 1px 46px)}
+.mini-wrap{position:relative;z-index:1}
+.mini-glow{position:absolute;left:9%;right:9%;top:20%;bottom:-18%;background:rgba(255,80,60,.25);filter:blur(60px);border-radius:50%;z-index:0}
+.mini{position:relative;width:600px;height:180px;border-radius:20px;background:rgba(20,22,30,.94);border:1px solid rgba(255,255,255,.13);box-shadow:0 44px 80px -26px rgba(0,0,0,.95),0 0 0 1px rgba(0,0,0,.5);display:flex;overflow:hidden;backdrop-filter:blur(24px);z-index:1}
+.mini-thumb{width:212px;flex:none;position:relative;overflow:hidden}
+.mini-thumb .art::after{background:linear-gradient(90deg,transparent 55%,rgba(20,22,30,.55) 100%)}
+.mini-thumb .glyph{font-size:64px;right:-6px;bottom:-12px}
+.mini-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:38px;height:38px;border-radius:50%;background:rgba(10,12,17,.5);border:1px solid rgba(255,255,255,.42);display:grid;place-items:center;color:#fff;backdrop-filter:blur(8px)}
+.mini-time{position:absolute;left:10px;bottom:8px;font-size:10px;color:#fff;background:rgba(0,0,0,.5);padding:2px 6px;border-radius:5px;font-family:"Segoe UI",sans-serif;backdrop-filter:blur(6px)}
+.mini-body{flex:1;min-width:0;padding:14px 16px 12px;display:flex;flex-direction:column}
+.mini-top{display:flex;align-items:flex-start;gap:8px}
+.mini-title{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-sub{font-size:11.5px;color:var(--sub);margin-top:5px}
+.mini-x{margin-left:auto;color:#8a91a2;width:24px;height:24px;display:grid;place-items:center;border-radius:7px;background:rgba(255,255,255,.05);flex:none}
+.mini-bar{height:3px;border-radius:2px;background:rgba(255,255,255,.12);margin-top:auto;overflow:hidden}
+.mini-bar i{display:block;height:100%;background:var(--grad);border-radius:2px}
+.mini-ctrl{display:flex;align-items:center;gap:4px;margin-top:10px}
+.mini-ib{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#dfe3ec}
+.mini-pb{width:34px;height:34px;border-radius:50%;background:var(--grad);color:#fff;display:grid;place-items:center;margin:0 4px;box-shadow:0 8px 16px -8px rgba(255,75,62,.8)}
+.mini-right{margin-left:auto;display:flex;align-items:center;gap:4px}
+.mini-hint{font-size:9.5px;color:#ff9c7b;background:rgba(255,75,62,.13);border:1px solid rgba(255,75,62,.24);border-radius:5px;padding:2px 6px;margin-right:2px}
+.mini-caption{position:relative;z-index:1;text-align:center;font-size:12.5px;color:rgba(255,255,255,.52);letter-spacing:.4px;line-height:1.8}
+.mini-caption b{color:#c8cdd9;font-weight:500}
+
+/* login */
+.login-bg{height:calc(100% - 40px);position:relative;overflow:hidden;background:radial-gradient(70% 80% at 18% 22%,rgba(255,80,45,.16),transparent 60%),radial-gradient(60% 70% at 86% 78%,rgba(110,60,190,.16),transparent 62%),#090a0e;display:flex;align-items:center;justify-content:center}
+.login-brand-top{position:absolute;left:38px;top:30px;display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;letter-spacing:.6px}
+.login-brand-top .logo{width:26px;height:26px;border-radius:8px}
+.login-brand-top .logo svg{width:13px;height:13px}
+.login-ver{position:absolute;right:38px;top:34px;font-size:11px;color:#5d6475;letter-spacing:.4px}
+.login-card{width:838px;height:520px;border-radius:26px;overflow:hidden;display:flex;background:#14161d;border:1px solid rgba(255,255,255,.1);box-shadow:0 50px 100px -34px rgba(0,0,0,.95),0 0 0 1px rgba(0,0,0,.4);position:relative;z-index:1}
+.login-left{width:326px;flex:none;position:relative;overflow:hidden;background:linear-gradient(160deg,#3c1822 0%,#1c0f18 48%,#110d17 100%);padding:38px 34px;display:flex;flex-direction:column}
+.login-left::before{content:"";position:absolute;width:360px;height:360px;border-radius:50%;right:-160px;top:-120px;background:radial-gradient(circle,rgba(255,110,60,.55),transparent 66%);filter:blur(14px)}
+.login-left::after{content:"";position:absolute;width:300px;height:300px;border-radius:50%;left:-130px;bottom:-130px;background:radial-gradient(circle,rgba(150,60,190,.4),transparent 65%);filter:blur(18px)}
+.lg-ring{position:absolute;right:-40px;bottom:-54px;width:250px;height:250px;border-radius:50%;border:1px solid rgba(255,255,255,.12);box-shadow:0 0 0 34px rgba(255,255,255,.035),0 0 0 68px rgba(255,255,255,.022)}
+.lg-mark{position:relative;z-index:1;display:flex;align-items:center;gap:11px}
+.lg-mark .lg-icon{width:42px;height:42px;border-radius:13px;background:var(--grad);display:grid;place-items:center;box-shadow:0 12px 26px -10px rgba(255,75,62,.85)}
+.lg-mark .lg-icon svg{width:20px;height:20px;fill:#fff;stroke:none}
+.lg-mark b{font-size:20px;font-weight:700;letter-spacing:1.5px}
+.lg-slogan{position:relative;z-index:1;margin-top:auto}
+.lg-slogan h2{font-size:25px;line-height:1.45;font-weight:700;letter-spacing:.6px}
+.lg-slogan h2 span{background:linear-gradient(90deg,#ffd0a8,#ff7a5c);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lg-slogan p{font-size:11.5px;color:rgba(255,255,255,.54);margin-top:10px;line-height:1.8;letter-spacing:.3px}
+.lg-feats{position:relative;z-index:1;display:flex;gap:6px;margin-top:18px;flex-wrap:wrap}
+.lg-feats span{height:24px;padding:0 9px;border-radius:999px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.05);display:inline-flex;align-items:center;font-size:10px;color:rgba(255,255,255,.72)}
+.login-right{flex:1;padding:34px 44px 28px;display:flex;flex-direction:column;min-width:0}
+.lg-tabs{display:flex;gap:24px;height:36px;align-items:center}
+.lg-tabs span{font-size:14px;color:#7f8697;position:relative;height:36px;display:inline-flex;align-items:center}
+.lg-tabs span.on{color:#fff;font-weight:600}
+.lg-tabs span.on::after{content:"";position:absolute;left:0;right:0;bottom:3px;height:3px;border-radius:2px;background:var(--grad)}
+.lg-qr-wrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:2px}
+.lg-qr-title{font-size:19px;font-weight:650;letter-spacing:.3px}
+.lg-qr-desc{font-size:11.5px;color:var(--sub);margin-top:7px}
+.qr-box{width:190px;height:190px;border-radius:17px;background:#fff;padding:11px;margin-top:17px;box-shadow:0 16px 34px -16px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.2);position:relative}
+.qr-box svg{width:100%;height:100%;display:block}
+.qr-corner{position:absolute;width:16px;height:16px;border:2px solid var(--accent);border-radius:3px}
+.qr-corner.c1{left:-4px;top:-4px;border-right:0;border-bottom:0}
+.qr-corner.c2{right:-4px;top:-4px;border-left:0;border-bottom:0}
+.qr-corner.c3{left:-4px;bottom:-4px;border-right:0;border-top:0}
+.qr-corner.c4{right:-4px;bottom:-4px;border-left:0;border-top:0}
+.lg-refresh{display:flex;align-items:center;gap:5px;font-size:11px;color:#ff9c7b;margin-top:13px}
+.lg-agree{margin-top:auto;display:flex;align-items:center;gap:7px;font-size:10.5px;color:#6f7686;line-height:1.5}
+.cb{width:14px;height:14px;border-radius:4px;background:var(--grad);display:grid;place-items:center;flex:none;color:#fff}
+.cb .ic{width:9px;height:9px;stroke-width:2.4}
+.lg-agree a{color:#a8afc0}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.6 12 3.2l9 7.4V20a1 1 0 0 1-1 1h-5.2v-6.2H9.2V21H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7.5 4v16M16.5 4v16M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20.2c1.5-4 4.6-6 8-6s6.5 2 8 6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6L19.2 12z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.2" y="5" width="4.2" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.6" y="5" width="4.2" height="14" rx="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 5.5v13L8.5 12z" fill="currentColor" stroke="none"/><rect x="5" y="5" width="2.2" height="14" rx="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5.5v13L15.5 12z" fill="currentColor" stroke="none"/><rect x="16.8" y="5" width="2.2" height="14" rx="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9.2h3.4L12.6 5v14l-5.2-4.2H4z" fill="currentColor" stroke="none"/><path d="M15.6 9a4.4 4.4 0 0 1 0 6M18.2 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h2M10 17h10"/><circle cx="15.5" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.2 9.4a5.8 5.8 0 0 1 11.6 0c0 4 1.4 5.2 2 6.1H4.2c.6-.9 2-2.1 2-6.1z"/><path d="M10 19a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.2S4.8 15.8 2.9 11.1A5 5 0 0 1 12 8.2a5 5 0 0 1 9.1 2.9C19.2 15.8 12 20.2 12 20.2z"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.2" y="5" width="17.6" height="16" rx="3"/><path d="M3.2 10h17.6M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-pip" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><rect x="11.8" y="11.2" width="7" height="5" rx="1.4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4.2v4h-4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.4l4.6 4.6L19 6.8"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-.8 5.2 3 3.2v1.4H6.8v-1.4l3-3.2z"/><path d="M12 13.8V20"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.6h5V7M6.8 7l.9 12.4h8.6L17.2 7"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.7v.4"/></symbol>
+  <symbol id="i-quality" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M8.2 9.5v5M12 9.5v5M15.8 9.5v5"/></symbol>
+</svg>
+
+<div class="gallery-head">
+  <div class="gh-kicker">HONGGUO · RUST CLIENT</div>
+  <h1>红果短剧 · 静态设计预览</h1>
+  <p>纯 Rust + Slint 方案的高保真视觉稿（8 个画面）。深色影院风格 + 品牌红橙强调色；剧名、封面与数据均为设计稿示意。</p>
+  <div class="tokens">
+    <span class="token"><i style="background:#0d0e12;border:1px solid #333"></i>背景 #0D0E12</span>
+    <span class="token"><i style="background:#15171e;border:1px solid #333"></i>卡片 #15171E</span>
+    <span class="token"><i style="background:linear-gradient(135deg,#ff7a45,#ff3b4e)"></i>品牌渐变 #FF7A45 → #FF3B4E</span>
+    <span class="token"><i style="background:#f2f4f8"></i>主文字 #F2F4F8</span>
+    <span class="token"><i style="background:#9aa1b2"></i>次文字 #9AA1B2</span>
+    <span class="token">圆角 12 / 16 / 22</span>
+  </div>
+</div>
+
+<div class="gallery">
+
+<!-- ================= 01 首页 ================= -->
+<section class="frame" data-s="home">
+  <div class="frame-head"><b>01 首页</b><span>沉浸式头图 · 推荐流 · 热播榜</span></div>
+  <div class="app">
+    <div class="titlebar">
+      <div class="tb-left"><span class="logo"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span><span class="tb-title">红果短剧</span></div>
+      <div class="win">
+        <span class="wbtn"><svg class="ic sm"><use href="#i-min"/></svg></span>
+        <span class="wbtn"><svg class="ic xs"><use href="#i-max"/></svg></span>
+        <span class="wbtn close"><svg class="ic sm"><use href="#i-x"/></svg></span>
+      </div>
+    </div>
+    <div class="shell">
+      <aside class="side">
+        <div class="navlabel">浏览</div>
+        <a class="nav on"><svg class="ic"><use href="#i-home"/></svg><span>首页</span></a>
+        <a class="nav"><svg class="ic"><use href="#i-film"/></svg><span>剧场</span></a>
+        <a class="nav"><svg class="ic"><use href="#i-search"/></svg><span>搜索</span></a>
+        <a class="nav"><svg class="ic"><use href="#i-user"/></svg><span>我的</span><i class="ndot"></i></a>
+        <div class="side-space"></div>
+        <div class="themecard"><span>深色外观</span><span class="switch on"><i></i></span></div>
+        <a class="nav"><svg class="ic"><use href="#i-sliders"/></svg><span>设置</span></a>
+      </aside>
+      <main class="main">
+        <div class="topbar">
+          <div class="page-title">首页</div>
+          <div class="searchpill"><svg class="ic sm thin"><use href="#i-search"/></svg><span>搜索剧名、演员、题材</span><span class="kbd">Ctrl K</span></div>
+          <div class="tb-right"><span class="iconbtn"><svg class="ic thin"><use href="#i-bell"/></svg></span><span class="avatar">拙</span></div>
+        </div>
+        <div class="content">
+          <div class="hero">
+            <div class="hero-glow g1"></div><div class="hero-glow g2"></div>
+            <div class="hero-copy">
+              <div class="hero-badges"><span class="pill accent">独家热播</span><span class="pill">都市 · 逆袭</span><span class="pill">更新至 32 集</span></div>
+              <h1>重生后我飒爆了</h1>
+              <div class="hero-meta"><span class="score">9.2</span><span class="dot"></span><span>全 80 集</span><span class="dot"></span><span>2026 · 中国大陆</span><span class="dot"></span><span>358.2 万人在追</span></div>
+              <p class="hero-desc">一朝重生回到十八岁，她撕掉乖乖女标签，凭本事夺回属于自己的一切。手撕极品亲戚，脚踢渣男前任，这一次她只想为自己而活。</p>
+              <div class="hero-btns">
+                <button class="btn primary lg"><svg class="ic sm fill"><use href="#i-play"/></svg>立即播放</button>
+                <button class="btn ghost lg"><svg class="ic sm"><use href="#i-heart"/></svg>追剧</button>
+                <button class="btn ghost round lg"><svg class="ic sm"><use href="#i-plus"/></svg></button>
+              </div>
+            </div>
+            <div class="fan">
+              <div class="fcard f1"><div class="art t2"><span class="glyph">婚</span></div></div>
+              <div class="fcard f2"><div class="art t1"><span class="glyph">逆</span></div></div>
+              <div class="fcard f3"><div class="art t5"><span class="glyph">宠</span></div></div>
+            </div>
+          </div>
+
+          <div class="sec-head">
+            <h2>为你推荐</h2><span class="sub">根据你的追剧偏好更新</span>
+            <span class="more"><svg class="ic xs"><use href="#i-refresh"/></svg>换一批</span>
+          </div>
+          <div class="vgrid">
+            <div class="vcard">
+              <div class="cover"><div class="art t1"><span class="glyph">逆</span></div><span class="tag hot">热播</span><span class="eps">全 80 集</span></div>
+              <div class="name">重生后我飒爆了</div><div class="meta">都市逆袭 · 9.2 分</div>
+            </div>
+            <div class="vcard hover">
+              <div class="cover"><div class="art t3"><span class="glyph">婚</span></div><span class="tag">更新至 24 集</span><span class="eps">8.9 分</span><div class="play"><svg class="ic sm fill"><use href="#i-play"/></svg></div></div>
+              <div class="name">千金归来：总裁的隐秘新娘</div><div class="meta">甜宠 · 豪门 · 更新至 24 集</div>
+            </div>
+            <div class="vcard">
+              <div class="cover"><div class="art t2"><span class="glyph">战</span></div><span class="eps">全 96 集</span></div>
+              <div class="name">战神归来</div><div class="meta">战神 · 热血 · 9.0 分</div>
+            </div>
+            <div class="vcard">
+              <div class="cover"><div class="art t4"><span class="glyph">医</span></div><span class="tag">新剧</span><span class="eps">更新至 12 集</span></div>
+              <div class="name">都市医仙：开局签到百亿</div><div class="meta">都市 · 神医 · 8.7 分</div>
+            </div>
+            <div class="vcard">
+              <div class="cover"><div class="art t5"><span class="glyph">宠</span></div><span class="eps">全 72 集</span></div>
+              <div class="name">闪婚后被宠上天</div><div class="meta">甜宠 · 先婚后爱 · 8.8 分</div>
+            </div>
+            <div class="vcard">
+              <div class="cover"><div class="art t6"><span class="glyph">穿</span></div><span class="eps">全 64 集</span></div>
+              <div class="name">穿书后我成了团宠</div><div class="meta">古装 · 穿越 · 9.1 分</div>
+            </div>
+          </div>
+
+          <div class="sec-head" style="margin-top:18px">
+            <h2>热播榜</h2><span class="sub">实时更新 · 12:00</span>
+            <span class="more">查看完整榜单<svg class="ic xs"><use href="#i-chev-r"/></svg></span>
+          </div>
+          <div class="rank-row">
+            <div class="rank-item">
+              <div class="rank-no">1</div>
+              <div class="rank-thumb"><div class="art t1"><span class="glyph">逆</span></div></div>
+              <div class="rank-info">
+                <div class="t">重生后我飒爆了</div>
+                <div class="m"><em>9.2</em><span>都市逆袭 · 358.2 万人在追</span></div>
+                <div class="bar"><i style="width:86%"></i></div>
+              </div>
+            </div>
+            <div class="rank-item">
+              <div class="rank-no">2</div>
+              <div class="rank-thumb"><div class="art t3"><span class="glyph">婚</span></div></div>
+              <div class="rank-info">
+                <div class="t">千金归来：总裁的隐秘新娘</div>
+                <div class="m"><em>8.9</em><span>甜宠 · 296.4 万人在追</span></div>
+                <div class="bar"><i style="width:73%"></i></div>
+              </div>
+            </div>
+            <div class="rank-item">
+              <div class="rank-no">3</div>
+              <div class="rank-thumb"><div class="art t2"><span class="glyph">战</span></div></div>
+              <div class="rank-info">
+                <div class="t">战神归来</div>
+                <div class="m"><em>9.0</em><span>热血 · 241.8 万人在追</span></div>
+                <div class="bar"><i style="width:61%"></i></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 02 剧场 ================= -->
+<section class="frame" data-s="theatre">
+  <div class="frame-head"><b>02 剧场</b><span>分类标签 · 筛选 · 海报网格</span></div>
+  <div class="app">
+    <div class="titlebar">
+      <div class="tb-left"><span class="logo"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span><span class="tb-title">红果短剧</span></div>
+      <div class="win">
+        <span class="wbtn"><svg class="ic sm"><use href="#i-min"/></svg></span>
+        <span class="wbtn"><svg class="ic xs"><use href="#i-max"/></svg></span>
+        <span class="wbtn close"><svg class="ic sm"><use href="#i-x"/></svg></span>
+      </div>
+    </div>
+    <div class="shell">
+      <aside class="side">
+        <div class="navlabel">浏览</div>
+        <a class="nav"><svg class="ic"><use href="#i-home"/></svg><span>首页</span></a>
+        <a class="nav on"><svg class="ic"><use href="#i-film"/></svg><span>剧场</span></a>
+        <a class="nav"><svg class="ic"><use href="#i-search"/></svg><span>搜索</span></a>
+        <a class="nav"><svg class="ic"><use href="#i-user"/></svg><span>我的</span><i class="ndot"></i></a>
+        <div class="side-space"></div>
+        <div class="themecard"><span>深色外观</span><span class="switch on"><i></i></span></div>
+        <a class="nav"><svg class="ic"><use href="#i-sliders"/></svg><span>设置</span></a>
+      </aside>
+      <main class="main">
+        <div class="topbar">
+          <div class="page-title">剧场</div>
+          <div class="searchpill"><svg class="ic sm thin"><use href="#i-search"/></svg><span>搜索剧名、演员、题材</span><span class="kbd">Ctrl K</span></div>
+          <div class="tb-right"><span class="iconbtn"><svg class="ic thin"><use href="#i-bell"/></svg></span><span class="avatar">拙</span></div>
+        </div>
+        <div class="content">
+          <div class="page-head">
+            <div><h2>全部短剧</h2><div class="psub">每日 12:00 更新，挑一部下饭好剧</div></div>
+            <div class="right">
+              <span class="btn ghost small"><svg class="ic xs"><use href="#i-clock"/></svg>最近更新</span>
+              <span class="btn ghost small">综合排序<svg class="ic xs"><use href="#i-chev-d"/></svg></span>
+            </div>
+          </div>
+          <div class="tabs">
+            <span class="tab on">全部</span><span class="tab">都市</span><span class="tab">古装</span><span class="tab">甜宠</span><span class="tab">悬疑</span><span class="tab">逆袭</span><span class="tab">战神</span><span class="tab">穿越</span><span class="tab">重生</span><span class="tab">萌宝</span>
+            <span class="count">共 2,486 部</span>
+          </div>
+          <div class="vgrid theatre-grid">
+            <div class="vcard">
+              <div class="cover"><div class="art t1"><span class="glyph">逆</span></div><span class="tag hot">热播</span><span class="eps">全 80 集</span></div>
+              <div class="name">重生后我飒爆了</div><div class="meta">都市逆袭 · 9.2 分</div>
+            </div>
+            <div class="vcard hover">
+              <div class="cover"><div class="art t3"><span class="glyph">婚</span></div><span class="tag">更新至 24 集</span><span class="eps">8.9 分</span><div class="play"><svg class="ic sm fill"><use href="#i-play"/></svg></div></div>
+              <div class="name">千金归来：总裁的隐秘新娘</div><div class="meta">豪门甜宠 · 更新至 24 集</div>
+            </div>
+            <div class="vcard">
+              <div class="cover"><div class="art t2"><span class="glyph">战</span></div><span class="eps">全 96 集</span></div>
+              <div class="name">战神归来</div><div class="meta">热血战神 · 9.0 分</div>
+            </div>
+            <div class="vcard">
+              <div class="cover"><div class="art t4"><span class="glyph">医</span></div><span class="tag">新剧</span><span class="eps">更新至 12 集</span></div>
+              <div class="name">都市医仙：开局签到百亿</div><div class="meta">都市神医 · 8.7 分</div>
+            </div>
+            <div class="vcard">
+              <div class="cover"><div class="art t5"><span class="glyph">宠</span></div><span class="eps">全 72 集</span></div>
+              <div class="name">闪婚后被宠上天</div><div class="meta">先婚后爱 · 8.8 分</div>
+            </div>
+            <div class="vcard">
+              <div class="cover"><div class="art t6"><span class="glyph">穿</span></div><span class="eps">全 64 集</span></div>
+              <div class="name">穿书后我成了团宠</div><div class="meta">古装穿越 · 9.1 分</div>
+            </div>
+            <div class="vcard">
+              <div class="cover"><div class="art t7"><span class="glyph">王</span></div><span class="eps">全 88 集</span></div>
+              <div class="name">龙王殿：我的师姐是女帝</div><div class="meta">玄幻热血 · 8.6 分</div>
+            </div>
+            <div class="vcard">
+              <div class="cover"><div class="art t8"><span class="glyph">悬</span></div><span class="tag">独播</span><span class="eps">全 36 集</span></div>
+              <div class="name">深夜来电：第十三个乘客</div><div class="meta">悬疑推理 · 9.3 分</div>
+            </div>
+            <div class="vcard">
+              <div class="cover"><div class="art t3"><span class="glyph">萌</span></div><span class="eps">全 60 集</span></div>
+              <div class="name">带崽离婚后前夫追来了</div><div class="meta">萌宝甜宠 · 8.8 分</div>
+            </div>
+            <div class="vcard">
+              <div class="cover"><div class="art t1"><span class="glyph">归</span></div><span class="eps">全 76 集</span></div>
+              <div class="name">归途有光</div><div class="meta">年代情感 · 9.0 分</div>
+            </div>
+            <div class="vcard">
+              <div class="cover"><div class="art t6"><span class="glyph">仙</span></div><span class="tag">新剧</span><span class="eps">更新至 18 集</span></div>
+              <div class="name">小师妹她不想飞升</div><div class="meta">仙侠轻喜 · 8.9 分</div>
+            </div>
+            <div class="vcard">
+              <div class="cover"><div class="art t5"><span class="glyph">缘</span></div><span class="eps">全 52 集</span></div>
+              <div class="name">错嫁良缘</div><div class="meta">古装宅斗 · 8.7 分</div>
+            </div>
+          </div>
+          <div class="load-more"><span class="btn ghost"><svg class="ic sm"><use href="#i-refresh"/></svg>加载更多</span></div>
+        </div>
+      </main>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 03 剧集详情 ================= -->
+<section class="frame" data-s="detail">
+  <div class="frame-head"><b>03 剧集详情</b><span>模糊背景 · 选集网格 · 信息与相关推荐</span></div>
+  <div class="app">
+    <div class="titlebar">
+      <div class="tb-left"><span class="logo"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span><span class="tb-title">红果短剧</span></div>
+      <div class="win">
+        <span class="wbtn"><svg class="ic sm"><use href="#i-min"/></svg></span>
+        <span class="wbtn"><svg class="ic xs"><use href="#i-max"/></svg></span>
+        <span class="wbtn close"><svg class="ic sm"><use href="#i-x"/></svg></span>
+      </div>
+    </div>
+    <div class="shell">
+      <aside class="side">
+        <div class="navlabel">浏览</div>
+        <a class="nav"><svg class="ic"><use href="#i-home"/></svg><span>首页</span></a>
+        <a class="nav on"><svg class="ic"><use href="#i-film"/></svg><span>剧场</span></a>
+        <a class="nav"><svg class="ic"><use href="#i-search"/></svg><span>搜索</span></a>
+        <a class="nav"><svg class="ic"><use href="#i-user"/></svg><span>我的</span><i class="ndot"></i></a>
+        <div class="side-space"></div>
+        <div class="themecard"><span>深色外观</span><span class="switch on"><i></i></span></div>
+        <a class="nav"><svg class="ic"><use href="#i-sliders"/></svg><span>设置</span></a>
+      </aside>
+      <main class="main">
+        <div class="topbar">
+          <div class="page-title" style="display:flex;align-items:center;gap:10px"><span class="iconbtn" style="width:30px;height:30px"><svg class="ic sm"><use href="#i-back"/></svg></span>剧集详情</div>
+          <div class="searchpill"><svg class="ic sm thin"><use href="#i-search"/></svg><span>搜索剧名、演员、题材</span><span class="kbd">Ctrl K</span></div>
+          <div class="tb-right"><span class="iconbtn"><svg class="ic thin"><use href="#i-bell"/></svg></span><span class="avatar">拙</span></div>
+        </div>
+        <div class="content">
+          <div class="dt-wrap">
+            <div class="dt-bg"><i></i><i></i><i></i></div>
+            <div class="dt-top">
+              <div class="dt-poster"><div class="art t1"><span class="glyph">逆</span></div></div>
+              <div class="dt-info">
+                <h1>重生后我飒爆了</h1>
+                <div class="dt-sub"><span class="score">9.2</span><span>分</span><span class="dot"></span><span>2026</span><span class="dot"></span><span>全 80 集 · 更新至 32 集</span><span class="dot"></span><span>都市 / 逆袭 / 重生</span></div>
+                <div class="dt-tags"><span class="pill">爽剧</span><span class="pill">大女主</span><span class="pill">手撕渣男</span><span class="pill">全网独播</span></div>
+                <p class="dt-desc">一朝重生回到十八岁，她撕掉乖乖女标签，凭本事夺回属于自己的一切。手撕极品亲戚，脚踢渣男前任，这一次她只想为自己而活。可那个前世错过的男人，却偏偏黏了上来……</p>
+                <div class="dt-btns">
+                  <button class="btn primary lg"><svg class="ic sm fill"><use href="#i-play"/></svg>立即播放</button>
+                  <button class="btn soft lg"><svg class="ic sm"><use href="#i-heart"/></svg>已追剧</button>
+                  <button class="btn ghost lg"><svg class="ic sm"><use href="#i-download"/></svg>缓存</button>
+                  <button class="btn ghost round lg"><svg class="ic sm"><use href="#i-plus"/></svg></button>
+                </div>
+              </div>
+            </div>
+            <div class="dt-body">
+              <div class="panel eps-panel">
+                <div class="eps-head">
+                  <h3>选集</h3><span class="cnt">更新至 32 集 · 全 80 集</span>
+                  <div class="seg"><span class="on">正序</span><span>倒序</span></div>
+                </div>
+                <div class="eps-grid">
+                  <span class="ep seen">1</span><span class="ep seen">2</span><span class="ep seen">3</span><span class="ep seen">4</span><span class="ep seen">5</span><span class="ep seen">6</span><span class="ep seen">7</span><span class="ep seen">8</span><span class="ep seen">9</span><span class="ep seen">10</span>
+                  <span class="ep seen">11</span><span class="ep on">12</span><span class="ep">13</span><span class="ep">14</span><span class="ep">15</span><span class="ep">16</span><span class="ep">17</span><span class="ep">18</span><span class="ep">19</span><span class="ep">20</span>
+                  <span class="ep">21</span><span class="ep">22</span><span class="ep">23</span><span class="ep">24</span><span class="ep">25</span><span class="ep">26</span><span class="ep">27</span><span class="ep">28</span><span class="ep">29</span><span class="ep">30</span>
+                  <span class="ep">31</span><span class="ep">32</span><span class="ep">33</span><span class="ep">34</span><span class="ep">35</span><span class="ep">36</span><span class="ep">37</span><span class="ep">38</span><span class="ep">39</span><span class="ep">40</span>
+                  <span class="ep">41</span><span class="ep">42</span><span class="ep">43</span><span class="ep">44</span><span class="ep">45</span><span class="ep">46</span><span class="ep">47</span><span class="ep">48</span><span class="ep">49</span><span class="ep">50</span>
+                </div>
+                <div class="eps-foot">
+                  <span class="up"><svg class="ic xs"><use href="#i-clock"/></svg>每日 12:00 更新 2 集</span>
+                  <span class="expand">展开全部 80 集<svg class="ic xs"><use href="#i-chev-d"/></svg></span>
+                </div>
+                <div class="ep-highlight">
+                  <div class="eh-thumb"><div class="art t1"><span class="glyph sm">逆</span></div></div>
+                  <div style="min-width:0">
+                    <div class="eh-t">第 12 集看点 · 当众亮出身份</div>
+                    <div class="eh-s">“三年前你们赶我出门，今天我买下了整栋楼。”</div>
+                  </div>
+                  <span class="btn ghost small" style="margin-left:auto;flex:none">接着看</span>
+                </div>
+              </div>
+              <div class="dt-side">
+                <div class="panel info-card">
+                  <h4>剧集信息</h4>
+                  <div class="kv"><b>导演</b><span>林知夏</span></div>
+                  <div class="kv"><b>主演</b><span>苏晚 / 陆沉舟 / 周予安</span></div>
+                  <div class="kv"><b>类型</b><span>都市 / 逆袭 / 重生</span></div>
+                  <div class="kv"><b>地区</b><span>中国大陆</span></div>
+                  <div class="kv"><b>上映</b><span>2026-11-28</span></div>
+                </div>
+                <div class="panel rec-card">
+                  <h4>相关推荐</h4>
+                  <div class="rec-row">
+                    <div class="rec-thumb"><div class="art t3"><span class="glyph">婚</span></div></div>
+                    <div><div class="rt">千金归来：总裁的隐秘新娘</div><div class="rm">甜宠 · 更新至 24 集</div></div>
+                  </div>
+                  <div class="rec-row">
+                    <div class="rec-thumb"><div class="art t5"><span class="glyph">宠</span></div></div>
+                    <div><div class="rt">闪婚后被宠上天</div><div class="rm">先婚后爱 · 全 72 集</div></div>
+                  </div>
+                  <div class="rec-row">
+                    <div class="rec-thumb"><div class="art t2"><span class="glyph">战</span></div></div>
+                    <div><div class="rt">战神归来</div><div class="rm">热血 · 全 96 集</div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 04 搜索 ================= -->
+<section class="frame" data-s="search">
+  <div class="frame-head"><b>04 搜索</b><span>搜索历史 · 热搜榜 · 结果网格</span></div>
+  <div class="app">
+    <div class="titlebar">
+      <div class="tb-left"><span class="logo"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span><span class="tb-title">红果短剧</span></div>
+      <div class="win">
+        <span class="wbtn"><svg class="ic sm"><use href="#i-min"/></svg></span>
+        <span class="wbtn"><svg class="ic xs"><use href="#i-max"/></svg></span>
+        <span class="wbtn close"><svg class="ic sm"><use href="#i-x"/></svg></span>
+      </div>
+    </div>
+    <div class="shell">
+      <aside class="side">
+        <div class="navlabel">浏览</div>
+        <a class="nav"><svg class="ic"><use href="#i-home"/></svg><span>首页</span></a>
+        <a class="nav"><svg class="ic"><use href="#i-film"/></svg><span>剧场</span></a>
+        <a class="nav on"><svg class="ic"><use href="#i-search"/></svg><span>搜索</span></a>
+        <a class="nav"><svg class="ic"><use href="#i-user"/></svg><span>我的</span><i class="ndot"></i></a>
+        <div class="side-space"></div>
+        <div class="themecard"><span>深色外观</span><span class="switch on"><i></i></span></div>
+        <a class="nav"><svg class="ic"><use href="#i-sliders"/></svg><span>设置</span></a>
+      </aside>
+      <main class="main">
+        <div class="topbar">
+          <div class="searchpill active" style="width:520px;margin-left:0"><svg class="ic sm thin"><use href="#i-search"/></svg><span style="color:#f2f4f8">霸总</span><span class="caret"></span><span class="clear"><svg class="ic sm"><use href="#i-x"/></svg></span></div>
+          <div class="tb-right"><span class="avatar">拙</span></div>
+        </div>
+        <div class="content">
+          <div class="search-layout">
+            <div class="sl-left">
+              <div class="hist-head">搜索历史<span class="clearh"><svg class="ic xs"><use href="#i-trash"/></svg>清空</span></div>
+              <div class="chips">
+                <span class="chip on">霸总<svg class="ic xs"><use href="#i-x"/></svg></span>
+                <span class="chip">重生<svg class="ic xs"><use href="#i-x"/></svg></span>
+                <span class="chip">先婚后爱</span>
+                <span class="chip">古装</span>
+                <span class="chip">战神</span>
+              </div>
+              <div class="panel hot-panel">
+                <div class="hot-head">热搜榜<span class="date">12 月 19 日 更新</span></div>
+                <div class="hot-list">
+                  <div class="hot-row"><span class="no top">1</span><span class="t">重生后我飒爆了</span><span class="flag f1">爆</span></div>
+                  <div class="hot-row"><span class="no top">2</span><span class="t">千金归来：总裁的隐秘新娘</span><span class="flag f2">热</span></div>
+                  <div class="hot-row"><span class="no top">3</span><span class="t">霸总的心尖宠</span><span class="flag f2">热</span></div>
+                  <div class="hot-row"><span class="no">4</span><span class="t">闪婚后被宠上天</span><span class="flag f3">新</span></div>
+                  <div class="hot-row"><span class="no">5</span><span class="t">战神归来</span></div>
+                  <div class="hot-row"><span class="no">6</span><span class="t">穿书后我成了团宠</span></div>
+                  <div class="hot-row"><span class="no">7</span><span class="t">都市医仙：开局签到百亿</span><span class="flag f3">新</span></div>
+                  <div class="hot-row"><span class="no">8</span><span class="t">带崽离婚后前夫追来了</span></div>
+                  <div class="hot-row"><span class="no">9</span><span class="t">深夜来电：第十三个乘客</span><span class="flag f2">热</span></div>
+                  <div class="hot-row"><span class="no">10</span><span class="t">错嫁良缘</span></div>
+                  <div class="hot-row"><span class="no">11</span><span class="t">萌宝来袭：爹地是首富</span><span class="flag f3">新</span></div>
+                  <div class="hot-row"><span class="no">12</span><span class="t">归途有光</span></div>
+                  <div class="hot-row"><span class="no">13</span><span class="t">龙王殿：我的师姐是女帝</span><span class="flag f2">热</span></div>
+                  <div class="hot-row"><span class="no">14</span><span class="t">错嫁良缘之后</span></div>
+                  <div class="hot-row"><span class="no">15</span><span class="t">我的闪婚老公是首富</span><span class="flag f3">新</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="sl-right">
+              <div class="res-head">
+                <h3>搜索结果</h3><span class="cnt">“霸总” 共 128 部</span>
+                <div class="filters"><span class="on">综合</span><span>最新</span><span>评分</span></div>
+              </div>
+              <div class="res-grid">
+                <div class="vcard">
+                  <div class="cover"><div class="art t3"><span class="glyph">婚</span></div><span class="tag hot">热播</span><span class="eps">更新至 24 集</span></div>
+                  <div class="name">千金归来：总裁的隐秘新娘</div><div class="meta">豪门霸总 · 8.9 分</div>
+                </div>
+                <div class="vcard hover">
+                  <div class="cover"><div class="art t5"><span class="glyph">宠</span></div><span class="eps">全 72 集</span><div class="play"><svg class="ic sm fill"><use href="#i-play"/></svg></div></div>
+                  <div class="name">霸总的心尖宠</div><div class="meta">甜宠霸总 · 9.0 分</div>
+                </div>
+                <div class="vcard">
+                  <div class="cover"><div class="art t1"><span class="glyph">逆</span></div><span class="eps">全 80 集</span></div>
+                  <div class="name">重生后我飒爆了</div><div class="meta">都市逆袭 · 9.2 分</div>
+                </div>
+                <div class="vcard">
+                  <div class="cover"><div class="art t3"><span class="glyph">萌</span></div><span class="eps">全 60 集</span></div>
+                  <div class="name">带崽离婚后前夫追来了</div><div class="meta">萌宝霸总 · 8.8 分</div>
+                </div>
+                <div class="vcard">
+                  <div class="cover"><div class="art t6"><span class="glyph">穿</span></div><span class="eps">全 64 集</span></div>
+                  <div class="name">穿书后我成了团宠</div><div class="meta">古装甜宠 · 9.1 分</div>
+                </div>
+                <div class="vcard">
+                  <div class="cover"><div class="art t7"><span class="glyph">王</span></div><span class="tag">新剧</span><span class="eps">全 88 集</span></div>
+                  <div class="name">龙王殿：我的师姐是女帝</div><div class="meta">玄幻热血 · 8.6 分</div>
+                </div>
+                <div class="vcard">
+                  <div class="cover"><div class="art t8"><span class="glyph">悬</span></div><span class="eps">全 36 集</span></div>
+                  <div class="name">深夜来电：第十三个乘客</div><div class="meta">悬疑推理 · 9.3 分</div>
+                </div>
+                <div class="vcard">
+                  <div class="cover"><div class="art t5"><span class="glyph">缘</span></div><span class="eps">全 52 集</span></div>
+                  <div class="name">错嫁良缘</div><div class="meta">古装宅斗 · 8.7 分</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 05 我的 ================= -->
+<section class="frame" data-s="profile">
+  <div class="frame-head"><b>05 我的</b><span>账号卡片 · 统计 · 继续观看 · 预约 · 上新日历 · 离线缓存</span></div>
+  <div class="app">
+    <div class="titlebar">
+      <div class="tb-left"><span class="logo"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span><span class="tb-title">红果短剧</span></div>
+      <div class="win">
+        <span class="wbtn"><svg class="ic sm"><use href="#i-min"/></svg></span>
+        <span class="wbtn"><svg class="ic xs"><use href="#i-max"/></svg></span>
+        <span class="wbtn close"><svg class="ic sm"><use href="#i-x"/></svg></span>
+      </div>
+    </div>
+    <div class="shell">
+      <aside class="side">
+        <div class="navlabel">浏览</div>
+        <a class="nav"><svg class="ic"><use href="#i-home"/></svg><span>首页</span></a>
+        <a class="nav"><svg class="ic"><use href="#i-film"/></svg><span>剧场</span></a>
+        <a class="nav"><svg class="ic"><use href="#i-search"/></svg><span>搜索</span></a>
+        <a class="nav on"><svg class="ic"><use href="#i-user"/></svg><span>我的</span></a>
+        <div class="side-space"></div>
+        <div class="themecard"><span>深色外观</span><span class="switch on"><i></i></span></div>
+        <a class="nav"><svg class="ic"><use href="#i-sliders"/></svg><span>设置</span></a>
+      </aside>
+      <main class="main">
+        <div class="topbar">
+          <div class="page-title">我的</div>
+          <div class="searchpill"><svg class="ic sm thin"><use href="#i-search"/></svg><span>搜索剧名、演员、题材</span><span class="kbd">Ctrl K</span></div>
+          <div class="tb-right"><span class="iconbtn"><svg class="ic thin"><use href="#i-bell"/></svg></span><span class="avatar">拙</span></div>
+        </div>
+        <div class="content">
+          <div class="pf-head">
+            <div class="pf-banner"></div>
+            <div class="pf-main">
+              <div class="pf-avatar">拙</div>
+              <div>
+                <div class="pf-name"><h2>拙言</h2><span class="pill accent" style="height:21px;font-size:10px">已登录</span></div>
+                <div class="pf-id"><span>红果 ID 8861 2047</span><span class="dot"></span><span>已连续追剧 7 天</span></div>
+              </div>
+              <div class="pf-right">
+                <span class="btn ghost small"><svg class="ic xs"><use href="#i-user"/></svg>账号中心</span>
+              </div>
+            </div>
+          </div>
+          <div class="pf-stats">
+            <div class="stat"><div class="num">12<em>部</em></div><div class="lab"><svg class="ic"><use href="#i-heart"/></svg>我的追剧</div></div>
+            <div class="stat"><div class="num">3<em>部</em></div><div class="lab"><svg class="ic"><use href="#i-calendar"/></svg>我的预约</div></div>
+            <div class="stat"><div class="num">48<em>集</em></div><div class="lab"><svg class="ic"><use href="#i-clock"/></svg>观影记录</div></div>
+            <div class="stat"><div class="num">5<em>集</em></div><div class="lab"><svg class="ic"><use href="#i-download"/></svg>离线缓存</div></div>
+          </div>
+          <div class="pf-cols">
+            <div class="pf-col left">
+              <div class="panel pf-card">
+                <div class="ph"><h4>继续观看</h4><span class="more">全部记录<svg class="ic xs"><use href="#i-chev-r"/></svg></span></div>
+                <div class="cont-row">
+                  <div class="cont-thumb"><div class="art t3"><span class="glyph">婚</span></div><span class="dur">01:23 / 02:45</span></div>
+                  <div class="cont-info">
+                    <div class="t">千金归来：总裁的隐秘新娘</div>
+                    <div class="s">看到第 12 集 · 今天 23:41</div>
+                    <div class="bar"><i style="width:46%"></i></div>
+                  </div>
+                  <div class="cont-play"><svg class="ic sm fill"><use href="#i-play"/></svg></div>
+                </div>
+                <div class="cont-row">
+                  <div class="cont-thumb"><div class="art t1"><span class="glyph">逆</span></div><span class="dur">00:37 / 02:12</span></div>
+                  <div class="cont-info">
+                    <div class="t">重生后我飒爆了</div>
+                    <div class="s">看到第 8 集 · 昨天 22:16</div>
+                    <div class="bar"><i style="width:27%"></i></div>
+                  </div>
+                  <div class="cont-play"><svg class="ic sm fill"><use href="#i-play"/></svg></div>
+                </div>
+              </div>
+              <div class="panel pf-card" style="flex:1;min-height:0">
+                <div class="ph"><h4>我的预约</h4><span class="more">上新日历<svg class="ic xs"><use href="#i-chev-r"/></svg></span></div>
+                <div class="resv-row">
+                  <div class="resv-thumb"><div class="art t6"><span class="glyph">仙</span></div></div>
+                  <div class="resv-info"><div class="t">小师妹她不想飞升</div><div class="s">12 月 20 日 12:00 上线 · 预约提醒已开</div></div>
+                  <span class="btn soft small">已预约</span>
+                </div>
+                <div class="resv-row">
+                  <div class="resv-thumb"><div class="art t8"><span class="glyph">悬</span></div></div>
+                  <div class="resv-info"><div class="t">深夜来电：第十三个乘客</div><div class="s">12 月 22 日 12:00 上线</div></div>
+                  <span class="btn ghost small">已预约</span>
+                </div>
+                <div class="resv-row">
+                  <div class="resv-thumb"><div class="art t7"><span class="glyph">王</span></div></div>
+                  <div class="resv-info"><div class="t">龙王殿：我的师姐是女帝</div><div class="s">12 月 25 日 12:00 上线</div></div>
+                  <span class="btn primary small">预约</span>
+                </div>
+              </div>
+            </div>
+            <div class="pf-col right">
+              <div class="panel pf-card">
+                <div class="ph"><h4>上新日历</h4><span class="more">12 月<svg class="ic xs"><use href="#i-chev-d"/></svg></span></div>
+                <div class="cal-week">
+                  <div class="cal-day"><span class="w">一</span><span class="d">14</span></div>
+                  <div class="cal-day"><span class="w">二</span><span class="d">15</span><span class="dot"></span></div>
+                  <div class="cal-day"><span class="w">三</span><span class="d">16</span></div>
+                  <div class="cal-day"><span class="w">四</span><span class="d">17</span><span class="dot"></span></div>
+                  <div class="cal-day"><span class="w">五</span><span class="d">18</span><span class="dot"></span></div>
+                  <div class="cal-day on"><span class="w">六</span><span class="d">19</span><span class="dot"></span></div>
+                  <div class="cal-day"><span class="w">日</span><span class="d">20</span><span class="dot"></span></div>
+                </div>
+                <div class="cal-item">
+                  <div class="resv-thumb"><div class="art t6"><span class="glyph">仙</span></div></div>
+                  <div><div class="ct">小师妹她不想飞升</div><div class="cs">明天 12:00 上线 · 共 18 集已预约</div></div>
+                  <span class="btn soft small" style="margin-left:auto">预约</span>
+                </div>
+              </div>
+              <div class="panel pf-card" style="flex:1;min-height:0">
+                <div class="ph"><h4>离线缓存</h4><span class="more">管理<svg class="ic xs"><use href="#i-chev-r"/></svg></span></div>
+                <div class="dl-row">
+                  <div class="dl-thumb"><div class="art t3"><span class="glyph">婚</span></div></div>
+                  <div class="dl-info">
+                    <div class="t">千金归来：总裁的隐秘新娘</div>
+                    <div class="s"><span>正在缓存第 13 集</span><span>· 68%</span></div>
+                    <div class="bar"><i style="width:68%"></i></div>
+                  </div>
+                  <span class="dl-state">下载中</span>
+                </div>
+                <div class="dl-row">
+                  <div class="dl-thumb"><div class="art t1"><span class="glyph">逆</span></div></div>
+                  <div class="dl-info">
+                    <div class="t">重生后我飒爆了 · 第 1-8 集</div>
+                    <div class="s"><span>共 8 集</span><span>· 1.92 GB</span><span>· 可离线播放</span></div>
+                    <div class="bar"><i style="width:100%"></i></div>
+                  </div>
+                  <span class="dl-state" style="color:#7f8697">已完成</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 06 播放器 ================= -->
+<section class="frame" data-s="player">
+  <div class="frame-head"><b>06 播放器</b><span>全屏舞台 · 自动隐藏控制栏 · 清晰度菜单</span></div>
+  <div class="app">
+    <div class="titlebar">
+      <div class="tb-left"><span class="tb-back"><svg class="ic sm"><use href="#i-back"/></svg></span><span class="tb-title">千金归来：总裁的隐秘新娘 · 第 12 集</span></div>
+      <div class="win">
+        <span class="wbtn"><svg class="ic sm"><use href="#i-min"/></svg></span>
+        <span class="wbtn"><svg class="ic xs"><use href="#i-max"/></svg></span>
+        <span class="wbtn close"><svg class="ic sm"><use href="#i-x"/></svg></span>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="scene"><i class="sc1"></i><i class="sc2"></i><i class="sc3"></i><div class="sil"></div></div>
+      <div class="vignette"></div>
+      <div class="subtitle">“这一次，我不会再把属于我的一切让给任何人。”</div>
+      <div class="p-top">
+        <span class="p-back"><svg class="ic"><use href="#i-back"/></svg></span>
+        <div class="p-title">
+          <h2>千金归来：总裁的隐秘新娘</h2>
+          <div class="ps"><span>第 12 集</span><span>·</span><span>更新至 24 集</span><span>·</span><span>1080P</span></div>
+        </div>
+        <span class="p-chip"><svg class="ic sm"><use href="#i-next"/></svg>跳过片头</span>
+      </div>
+      <div class="qmenu">
+        <div class="qt">清晰度</div>
+        <div class="qitem">自动<svg class="ic"><use href="#i-check"/></svg></div>
+        <div class="qitem on">1080P 高清<span class="badge">推荐</span></div>
+        <div class="qitem">720P 标清</div>
+        <div class="qitem">480P 流畅</div>
+      </div>
+      <div class="p-bottom">
+        <div class="prog">
+          <div class="tip">01:23</div>
+          <div class="track"><div class="buf"></div><div class="played"></div><div class="knob"></div></div>
+        </div>
+        <div class="p-ctrl">
+          <span class="p-play"><svg class="ic fill" style="width:20px;height:20px"><use href="#i-pause"/></svg></span>
+          <span class="p-ib"><svg class="ic"><use href="#i-prev"/></svg></span>
+          <span class="p-ib"><svg class="ic"><use href="#i-next"/></svg></span>
+          <span class="p-time">01:23 <em>/ 02:45</em></span>
+          <div class="p-right">
+            <span class="p-pill on"><svg class="ic"><use href="#i-quality"/></svg>1080P</span>
+            <span class="p-pill">倍速 1.25x</span>
+            <div class="vol"><svg class="ic"><use href="#i-vol"/></svg><div class="vbar"><i></i></div></div>
+            <span class="p-div"></span>
+            <span class="p-ib"><svg class="ic"><use href="#i-pip"/></svg></span>
+            <span class="p-ib"><svg class="ic"><use href="#i-expand"/></svg></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 07 小窗播放 ================= -->
+<section class="frame" data-s="mini">
+  <div class="frame-head"><b>07 小窗播放</b><span>独立置顶小窗口 · 悬停显示控制栏</span></div>
+  <div class="app">
+    <div class="titlebar">
+      <div class="tb-left"><span class="logo"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span><span class="tb-title">红果短剧</span></div>
+      <div class="win">
+        <span class="wbtn"><svg class="ic sm"><use href="#i-min"/></svg></span>
+        <span class="wbtn"><svg class="ic xs"><use href="#i-max"/></svg></span>
+        <span class="wbtn close"><svg class="ic sm"><use href="#i-x"/></svg></span>
+      </div>
+    </div>
+    <div class="desktop">
+      <div class="mini-wrap">
+        <div class="mini-glow"></div>
+        <div class="mini">
+          <div class="mini-thumb">
+            <div class="art t3"><span class="glyph">婚</span></div>
+            <div class="mini-play"><svg class="ic sm fill"><use href="#i-pause"/></svg></div>
+            <span class="mini-time">01:23 / 02:45</span>
+          </div>
+          <div class="mini-body">
+            <div class="mini-top">
+              <div style="min-width:0">
+                <div class="mini-title">千金归来：总裁的隐秘新娘</div>
+                <div class="mini-sub">第 12 集 · 更新至 24 集</div>
+              </div>
+              <span class="mini-x"><svg class="ic sm"><use href="#i-x"/></svg></span>
+            </div>
+            <div class="mini-bar"><i style="width:48%"></i></div>
+            <div class="mini-ctrl">
+              <span class="mini-ib"><svg class="ic sm"><use href="#i-prev"/></svg></span>
+              <span class="mini-pb"><svg class="ic sm fill"><use href="#i-pause"/></svg></span>
+              <span class="mini-ib"><svg class="ic sm"><use href="#i-next"/></svg></span>
+              <div class="mini-right">
+                <span class="mini-hint">置顶</span>
+                <span class="mini-ib"><svg class="ic sm"><use href="#i-pin"/></svg></span>
+                <span class="mini-ib"><svg class="ic sm"><use href="#i-expand"/></svg></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="mini-caption">
+        <b>小窗播放器</b> · 置顶悬浮 / 可拖动 / 双击还原主窗口<br>
+        悬停显示控制栏，离开 2 秒后自动淡出
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 08 登录 ================= -->
+<section class="frame" data-s="login">
+  <div class="frame-head"><b>08 扫码登录</b><span>双栏登录弹窗 · 扫码 / 手机号切换</span></div>
+  <div class="app">
+    <div class="titlebar">
+      <div class="tb-left"><span class="logo"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span><span class="tb-title">红果短剧</span></div>
+      <div class="win">
+        <span class="wbtn"><svg class="ic sm"><use href="#i-min"/></svg></span>
+        <span class="wbtn"><svg class="ic xs"><use href="#i-max"/></svg></span>
+        <span class="wbtn close"><svg class="ic sm"><use href="#i-x"/></svg></span>
+      </div>
+    </div>
+    <div class="login-bg">
+      <div class="login-brand-top"><span class="logo"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>红果短剧</div>
+      <div class="login-ver">Rust 客户端 · v0.1.0 设计稿</div>
+      <div class="login-card">
+        <div class="login-left">
+          <div class="lg-ring"></div>
+          <div class="lg-mark">
+            <span class="lg-icon"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+            <b>红果短剧</b>
+          </div>
+          <div class="lg-slogan">
+            <h2>好剧不停，<br><span>一刷到底。</span></h2>
+            <p>登录后同步追剧进度、预约提醒与离线缓存，换台电脑也能接着看。</p>
+            <div class="lg-feats"><span>热门短剧</span><span>离线缓存</span><span>追剧提醒</span><span>多端同步</span></div>
+          </div>
+        </div>
+        <div class="login-right">
+          <div class="lg-tabs"><span class="on">扫码登录</span><span>手机号登录</span></div>
+          <div class="lg-qr-wrap">
+            <div class="lg-qr-title">打开 App 扫一扫</div>
+            <div class="lg-qr-desc">使用「红果短剧」App 扫码，确认后自动登录</div>
+            <div class="qr-box">
+              <span class="qr-corner c1"></span><span class="qr-corner c2"></span><span class="qr-corner c3"></span><span class="qr-corner c4"></span>
+              <svg class="qr" viewBox="0 0 29 29" shape-rendering="crispEdges" fill="#14151c"></svg>
+            </div>
+            <div class="lg-refresh"><svg class="ic xs"><use href="#i-refresh"/></svg>二维码 2 分钟内有效，过期请点击刷新</div>
+          </div>
+          <div class="lg-agree">
+            <span class="cb"><svg class="ic"><use href="#i-check"/></svg></span>
+            <span>登录即表示已阅读并同意 <a>《用户协议》</a> 与 <a>《隐私政策》</a></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<script>
+(function(){
+  const params = new URLSearchParams(location.search);
+  const s = params.get('s');
+  if (s) {
+    document.body.classList.add('single');
+    const target = document.querySelector('.frame[data-s="' + s + '"]');
+    if (target) target.classList.add('on');
+    const gh = document.querySelector('.gallery-head');
+    if (gh) gh.style.display = 'none';
+    document.querySelector('.gallery').style.padding = '0';
+  }
+  // 示意二维码（非真实可扫）
+  const qr = document.querySelector('.qr');
+  if (qr) {
+    const N = 29;
+    let seed = 20261219;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    const inFinder = (x, y) => {
+      return (x < 8 && y < 8) || (x > N - 9 && y < 8) || (x < 8 && y > N - 9);
+    };
+    let d = '';
+    const rect = (x, y, w, h) => { d += `M${x} ${y}h${w}v${h}h${-w}z`; };
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        if (inFinder(x, y)) continue;
+        if (x === 6 || y === 6) { if (rnd() > .55) rect(x, y, 1, 1); continue; }
+        if (rnd() > .54) rect(x, y, 1, 1);
+      }
+    }
+    const finder = (ox, oy) => {
+      rect(ox, oy, 7, 7);
+      d += '';
+    };
+    // draw finders as path with evenodd: outer black, inner white hole, core black
+    const f = (ox, oy) => {
+      rect(ox, oy, 7, 7);
+      rect(ox + 1, oy + 1, 5, 5);
+      rect(ox + 2, oy + 2, 3, 3);
+    };
+    f(0, 0); f(N - 7, 0); f(0, N - 7);
+    // alignment pattern bottom-right
+    rect(N - 7, N - 7, 5, 5); rect(N - 6, N - 6, 3, 3);
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill-rule', 'evenodd');
+    qr.appendChild(path);
+  }
+})();
+</script>
+</body>
+</html>

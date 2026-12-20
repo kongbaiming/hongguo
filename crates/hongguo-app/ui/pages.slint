@@ -1,0 +1,3377 @@
+import { Theme } from "theme.slint";
+import { EpisodeState, HistoryChip, HotItem, Poster, RankRow, RecordCard, DayCell, StatCell, QualityItem, OfflineRow, FilterDim, FilterOpt } from "data.slint";
+import { Icon, Pill, Btn, SectionHead, PosterCard, RankItem, CoverArt, StatCard, IconButton } from "components.slint";
+import { AboutSlint } from "std-widgets.slint";
+
+// 加载 / 错误状态条（成功时不显示）
+component StatusBar inherits Rectangle {
+    in property <string> text;
+    in property <bool> error: false;
+    in property <string> action: "";
+    callback retry();
+    height: 32px;
+    border-radius: 10px;
+    background: root.error ? rgba(255, 75, 62, 0.12) : rgba(255, 255, 255, 0.05);
+    border-width: 1px;
+    border-color: root.error ? rgba(255, 75, 62, 0.30) : rgba(255, 255, 255, 0.08);
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 6px;
+        spacing: 9px;
+        cross-axis-alignment: center;
+        Rectangle {
+            width: 7px;
+            height: 7px;
+            border-radius: 4px;
+            background: root.error ? #ff6b58 : #ffb060;
+        }
+        Text {
+            text: root.text;
+            font-size: 12px;
+            color: root.error ? #ffb0a0 : #c8cdd9;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+            wrap: no-wrap;
+        }
+        if root.action != "" : Btn {
+            width: 62px;
+            height: 24px;
+            label: root.action;
+            fs: 11.5px;
+            clicked => { root.retry(); }
+        }
+    }
+}
+
+component TabPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> hover: ta.has-hover;
+    callback clicked();
+    height: 34px;
+    width: lbl.width + 32px;
+    border-radius: 17px;
+    background: root.active ? Theme.grad : rgba(255, 255, 255, root.hover ? 0.085 : 0.04);
+    lbl := Text {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        text: root.label;
+        font-size: 13px;
+        font-weight: root.active ? 600 : 400;
+        color: root.active ? white : Theme.sub;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component FilterDimChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    in property <bool> hover: ta.has-hover;
+    callback clicked();
+    height: 30px;
+    width: lbl.width + 24px;
+    border-radius: 15px;
+    background: root.active ? rgba(255, 95, 62, 0.20) : rgba(255, 255, 255, root.hover ? 0.09 : 0.045);
+    border-width: 1px;
+    border-color: root.active ? rgba(255, 122, 69, 0.65) : rgba(255, 255, 255, 0.09);
+    lbl := Text {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        text: root.text;
+        font-size: 12px;
+        color: root.active ? #ffb199 : Theme.sub;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component FilterOptChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    in property <bool> hover: ta.has-hover;
+    callback clicked();
+    border-radius: 9px;
+    background: root.selected ? Theme.grad : rgba(255, 255, 255, root.hover ? 0.09 : 0.045);
+    border-width: 1px;
+    border-color: root.selected ? transparent : rgba(255, 255, 255, 0.08);
+    Text {
+        x: 6px;
+        width: parent.width - 12px;
+        height: 100%;
+        text: root.label;
+        font-size: 12px;
+        font-weight: root.selected ? 600 : 400;
+        color: root.selected ? white : Theme.sub;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        wrap: no-wrap;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component FilterOptionGrid inherits Rectangle {
+    in property <[FilterOpt]> options;
+    in property <length> min-option-width: 150px;
+    in property <length> gap: 8px;
+    in property <length> row-height: 34px;
+    callback pick(string);
+
+    function column-count() -> int {
+        return max(1, floor(((root.width + root.gap) / 1px) / ((root.min-option-width + root.gap) / 1px)));
+    }
+    function row-of(index: int) -> int {
+        return floor(index / root.columns);
+    }
+    function col-of(index: int) -> int {
+        return mod(index, root.columns);
+    }
+    function row-count() -> int {
+        return root.options.length == 0 ? 0 : floor((root.options.length - 1) / root.columns) + 1;
+    }
+
+    property <int> columns: root.column-count();
+    property <length> chip-width: max(1px, (root.width - (root.columns - 1) * root.gap) / root.columns);
+    height: root.options.length == 0 ? 0px : root.row-count() * root.row-height + (root.row-count() - 1) * root.gap;
+
+    for o[index] in root.options : FilterOptChip {
+        x: root.col-of(index) * (root.chip-width + root.gap);
+        y: root.row-of(index) * (root.row-height + root.gap);
+        width: root.chip-width;
+        height: root.row-height;
+        label: o.label;
+        selected: o.selected;
+        clicked => { root.pick(o.value); }
+    }
+}
+
+// 内联筛选面板：位于筛选栏下方，随页面滚动，不遮挡内容
+component FilterInlinePanel inherits Rectangle {
+    in property <[FilterOpt]> options;
+    in property <string> title;
+    in property <bool> selected: false;
+    callback pick(string);
+    callback close();
+    property <length> gap: 8px;
+    property <length> row-height: 34px;
+    property <length> min-option-width: 150px;
+    property <length> inner-width: max(1px, root.width - 28px);
+    function col-count() -> int {
+        return max(1, floor(((root.inner-width + root.gap) / 1px) / ((root.min-option-width + root.gap) / 1px)));
+    }
+    function grid-rows() -> int {
+        return root.options.length == 0 ? 0 : floor((root.options.length - 1) / root.col-count()) + 1;
+    }
+    property <length> grid-height: root.grid-rows() == 0 ? 0px : root.grid-rows() * root.row-height + (root.grid-rows() - 1) * root.gap;
+    height: 112px + root.grid-height;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.03);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.08);
+
+    Text {
+        x: 14px;
+        y: 14px;
+        height: 30px;
+        text: root.title;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: Theme.text;
+        vertical-alignment: center;
+    }
+    collapse := Rectangle {
+        x: root.width - 14px - self.width;
+        y: 14px;
+        width: 56px;
+        height: 30px;
+        border-radius: 15px;
+        background: ta.has-hover ? rgba(255, 255, 255, 0.09) : rgba(255, 255, 255, 0.045);
+        border-width: 1px;
+        border-color: rgba(255, 255, 255, 0.09);
+        Text {
+            width: 100%;
+            height: 100%;
+            text: "收起";
+            font-size: 12px;
+            color: Theme.sub;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        ta := TouchArea { clicked => { root.close(); } }
+    }
+    FilterOptChip {
+        x: 14px;
+        y: 54px;
+        width: 120px;
+        height: 34px;
+        label: "全部（不限）";
+        selected: !root.selected;
+        clicked => { root.pick(""); }
+    }
+    FilterOptionGrid {
+        x: 14px;
+        y: 98px;
+        width: root.inner-width;
+        options: root.options;
+        min-option-width: root.min-option-width;
+        gap: root.gap;
+        row-height: root.row-height;
+        pick(v) => { root.pick(v); }
+    }
+}
+
+component EpCell inherits Rectangle {
+    in property <EpisodeState> e;
+    callback clicked();
+    height: 40px;
+    border-radius: 10px;
+    background: root.e.n <= 0 ? transparent : root.e.state == 2 ? Theme.grad : root.e.state == 1 ? rgba(255, 255, 255, 0.02) : rgba(255, 255, 255, 0.035);
+    border-width: 1px;
+    border-color: root.e.n <= 0 ? transparent : root.e.state == 2 ? transparent : rgba(255, 255, 255, 0.06);
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.e.n <= 0 ? "" : "\{root.e.n}";
+        font-size: 12.5px;
+        font-family: "Segoe UI";
+        font-weight: root.e.state == 2 ? 700 : 400;
+        color: root.e.state == 2 ? white : root.e.state == 1 ? #676e80 : #c0c5d3;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    TouchArea { clicked => { if root.e.n > 0 { root.clicked(); } } }
+    if root.e.n > 0 && root.e.mark == 1 : Icon {
+        kind: 23;
+        sz: 8px;
+        x: parent.width - 11px;
+        y: 3px;
+        alpha: 0.95;
+    }
+    if root.e.n > 0 && root.e.mark == 2 : Icon {
+        kind: 13;
+        sz: 8px;
+        x: parent.width - 11px;
+        y: 3px;
+        alpha: 0.8;
+    }
+}
+
+// ============================ 自适应瀑布流网格 ============================
+// 卡片宽度随容器宽度自适应换列，行数按列数自动计算；全部使用纯 Slint 布局，无新依赖。
+
+component PosterGrid inherits Rectangle {
+    in property <[Poster]> items;
+    in property <length> min-card-width: 200px;
+    in property <float> cover-ratio: 1.10;
+    in property <length> gap: 16px;
+    in property <length> text-height: 56px;
+    callback open-detail(string);
+
+    function column-count() -> int {
+        return max(1, floor(((root.width + root.gap) / 1px) / ((root.min-card-width + root.gap) / 1px)));
+    }
+    function row-of(index: int) -> int {
+        return floor(index / root.columns);
+    }
+    function col-of(index: int) -> int {
+        return mod(index, root.columns);
+    }
+    function row-count() -> int {
+        return root.items.length == 0 ? 0 : floor((root.items.length - 1) / root.columns) + 1;
+    }
+
+    property <int> columns: root.column-count();
+    property <length> card-width: max(1px, (root.width - (root.columns - 1) * root.gap) / root.columns);
+    property <length> cover-height: root.card-width * root.cover-ratio;
+    property <length> card-height: root.cover-height + root.text-height;
+    height: root.items.length == 0 ? 0px : root.row-count() * root.card-height + (root.row-count() - 1) * root.gap;
+
+    for p[index] in root.items : PosterCard {
+        x: root.col-of(index) * (root.card-width + root.gap);
+        y: root.row-of(index) * (root.card-height + root.gap);
+        width: root.card-width;
+        height: root.card-height;
+        cover-height: root.cover-height;
+        item: p;
+        clicked => { root.open-detail(p.series_id); }
+    }
+}
+
+component RankGrid inherits Rectangle {
+    in property <[RankRow]> items;
+    in property <length> min-card-width: 300px;
+    in property <length> gap: 14px;
+    in property <length> row-height: 96px;
+
+    function column-count() -> int {
+        return max(1, floor(((root.width + root.gap) / 1px) / ((root.min-card-width + root.gap) / 1px)));
+    }
+    function row-of(index: int) -> int {
+        return floor(index / root.columns);
+    }
+    function col-of(index: int) -> int {
+        return mod(index, root.columns);
+    }
+    function row-count() -> int {
+        return root.items.length == 0 ? 0 : floor((root.items.length - 1) / root.columns) + 1;
+    }
+
+    property <int> columns: root.column-count();
+    property <length> card-width: max(1px, (root.width - (root.columns - 1) * root.gap) / root.columns);
+    height: root.items.length == 0 ? 0px : root.row-count() * root.row-height + (root.row-count() - 1) * root.gap;
+
+    for r[index] in root.items : RankItem {
+        x: root.col-of(index) * (root.card-width + root.gap);
+        y: root.row-of(index) * (root.row-height + root.gap);
+        width: root.card-width;
+        height: root.row-height;
+        item: r;
+    }
+}
+
+component ContinueCard inherits Rectangle {
+    in property <RecordCard> item;
+    in property <length> cover-height: 140px;
+    callback clicked();
+    property <bool> hover: ta.has-hover;
+    background: transparent;
+
+    ta := TouchArea { clicked => { root.clicked(); } }
+    VerticalLayout {
+        spacing: 8px;
+        Rectangle {
+            height: root.cover-height;
+            border-radius: 14px;
+            clip: true;
+            border-width: root.hover ? 1.5px : 1px;
+            border-color: root.hover ? rgba(255, 122, 69, 0.65) : rgba(255, 255, 255, 0.06);
+            CoverArt { width: 100%; height: 100%; glyph: root.item.glyph; c1: root.item.c1; c2: root.item.c2; glyph-size: 40px; has-img: root.item.has_cover; img: root.item.cover; }
+            if root.item.badge != "" : Rectangle {
+                x: 8px;
+                y: 8px;
+                height: 20px;
+                width: ct-badge.width + 14px;
+                border-radius: 6px;
+                background: rgba(8, 9, 13, 0.62);
+                ct-badge := Text { x: 7px; y: (parent.height - self.height) / 2; text: root.item.badge; font-size: 10px; font-family: "Segoe UI"; color: white; }
+            }
+            Rectangle {
+                y: parent.height - 5px;
+                width: 100%;
+                height: 5px;
+                background: rgba(0, 0, 0, 0.45);
+                Rectangle {
+                    width: parent.width * root.item.percent;
+                    height: 100%;
+                    background: Theme.grad;
+                }
+            }
+            if root.hover : Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 42px;
+                height: 42px;
+                border-radius: 21px;
+                background: rgba(10, 11, 16, 0.55);
+                border-width: 1px;
+                border-color: rgba(255, 255, 255, 0.42);
+                Icon { kind: 4; sz: 17px; x: 13px; y: 13px; }
+            }
+        }
+        Text {
+            text: root.item.title;
+            font-size: 13px;
+            font-weight: 600;
+            color: root.hover ? Theme.warm : Theme.text;
+            overflow: elide;
+            wrap: no-wrap;
+        }
+        Text {
+            text: root.item.subtitle;
+            font-size: 11.5px;
+            color: Theme.sub;
+            overflow: elide;
+            wrap: no-wrap;
+        }
+    }
+}
+
+component ContinueGrid inherits Rectangle {
+    in property <[RecordCard]> items;
+    in property <length> min-card-width: 260px;
+    in property <float> cover-ratio: 0.58;
+    in property <length> gap: 14px;
+    callback resume(string, int);
+
+    function column-count() -> int {
+        return max(1, floor(((root.width + root.gap) / 1px) / ((root.min-card-width + root.gap) / 1px)));
+    }
+    function row-of(index: int) -> int {
+        return floor(index / root.columns);
+    }
+    function col-of(index: int) -> int {
+        return mod(index, root.columns);
+    }
+    function row-count() -> int {
+        return root.items.length == 0 ? 0 : floor((root.items.length - 1) / root.columns) + 1;
+    }
+
+    property <int> columns: root.column-count();
+    property <length> card-width: max(1px, (root.width - (root.columns - 1) * root.gap) / root.columns);
+    property <length> cover-height: root.card-width * root.cover-ratio;
+    property <length> card-height: root.cover-height + 64px;
+    height: root.items.length == 0 ? 0px : root.row-count() * root.card-height + (root.row-count() - 1) * root.gap;
+
+    for c[index] in root.items : ContinueCard {
+        x: root.col-of(index) * (root.card-width + root.gap);
+        y: root.row-of(index) * (root.card-height + root.gap);
+        width: root.card-width;
+        height: root.card-height;
+        cover-height: root.cover-height;
+        item: c;
+        clicked => { root.resume(c.series_id, c.episode); }
+    }
+}
+
+component OfflineCard inherits Rectangle {
+    in property <OfflineRow> item;
+    in property <length> cover-height: 140px;
+    callback play();
+    callback remove();
+    callback retry();
+    property <bool> hover: ta.has-hover;
+    background: transparent;
+
+    ta := TouchArea { clicked => { if root.item.playable { root.play(); } } }
+    VerticalLayout {
+        spacing: 8px;
+        Rectangle {
+            height: root.cover-height;
+            border-radius: 14px;
+            clip: true;
+            border-width: root.hover ? 1.5px : 1px;
+            border-color: root.hover ? rgba(255, 122, 69, 0.65) : rgba(255, 255, 255, 0.06);
+            CoverArt { width: 100%; height: 100%; glyph: root.item.glyph; c1: root.item.c1; c2: root.item.c2; glyph-size: 36px; has-img: root.item.has_cover; img: root.item.cover; }
+            Rectangle {
+                y: parent.height - 5px;
+                width: 100%;
+                height: 5px;
+                background: rgba(0, 0, 0, 0.45);
+                Rectangle {
+                    width: parent.width * root.item.percent;
+                    height: 100%;
+                    background: Theme.grad;
+                }
+            }
+            Rectangle {
+                x: parent.width - 34px;
+                y: 8px;
+                width: 26px;
+                height: 26px;
+                border-radius: 8px;
+                background: off-del-ta.has-hover ? rgba(255, 75, 62, 0.8) : rgba(8, 9, 13, 0.55);
+                border-width: 1px;
+                border-color: rgba(255, 255, 255, 0.16);
+                Icon { kind: 28; sz: 12px; x: 7px; y: 7px; alpha: 0.85; }
+                off-del-ta := TouchArea { clicked => { root.remove(); } }
+            }
+        }
+        Text {
+            text: root.item.title;
+            font-size: 13px;
+            font-weight: 600;
+            color: root.hover ? Theme.warm : Theme.text;
+            overflow: elide;
+            wrap: no-wrap;
+        }
+        HorizontalLayout {
+            height: 22px;
+            spacing: 6px;
+            cross-axis-alignment: center;
+            Text {
+                text: root.item.subtitle;
+                font-size: 11.5px;
+                color: root.item.active ? #ff9c7b : Theme.sub;
+                overflow: elide;
+                wrap: no-wrap;
+                horizontal-stretch: 1;
+            }
+            if root.item.failed : Btn {
+                width: 48px;
+                height: 22px;
+                label: "重试";
+                fs: 10.5px;
+                clicked => { root.retry(); }
+            }
+        }
+    }
+}
+
+component OfflineGrid inherits Rectangle {
+    in property <[OfflineRow]> items;
+    in property <length> min-card-width: 260px;
+    in property <float> cover-ratio: 0.58;
+    in property <length> gap: 14px;
+    callback play-offline(string, int);
+    callback remove-offline(string);
+    callback retry-offline(string);
+
+    function column-count() -> int {
+        return max(1, floor(((root.width + root.gap) / 1px) / ((root.min-card-width + root.gap) / 1px)));
+    }
+    function row-of(index: int) -> int {
+        return floor(index / root.columns);
+    }
+    function col-of(index: int) -> int {
+        return mod(index, root.columns);
+    }
+    function row-count() -> int {
+        return root.items.length == 0 ? 0 : floor((root.items.length - 1) / root.columns) + 1;
+    }
+
+    property <int> columns: root.column-count();
+    property <length> card-width: max(1px, (root.width - (root.columns - 1) * root.gap) / root.columns);
+    property <length> cover-height: root.card-width * root.cover-ratio;
+    property <length> card-height: root.cover-height + 64px;
+    height: root.items.length == 0 ? 0px : root.row-count() * root.card-height + (root.row-count() - 1) * root.gap;
+
+    for o[index] in root.items : OfflineCard {
+        x: root.col-of(index) * (root.card-width + root.gap);
+        y: root.row-of(index) * (root.card-height + root.gap);
+        width: root.card-width;
+        height: root.card-height;
+        cover-height: root.cover-height;
+        item: o;
+        play => { root.play-offline(o.series_id, o.episode); }
+        remove => { root.remove-offline(o.series_id); }
+        retry => { root.retry-offline(o.series_id); }
+    }
+}
+
+component CloudCard inherits Rectangle {
+    in property <RecordCard> item;
+    in property <length> cover-height: 240px;
+    in property <bool> show-action: false;
+    in property <string> action-label: "";
+    callback open-detail();
+    callback action();
+    property <bool> hover: ta.has-hover;
+    background: transparent;
+
+    ta := TouchArea { clicked => { if root.item.series_id != "" { root.open-detail(); } } }
+    VerticalLayout {
+        spacing: 8px;
+        Rectangle {
+            height: root.cover-height;
+            border-radius: 14px;
+            clip: true;
+            border-width: root.hover ? 1.5px : 1px;
+            border-color: root.hover ? rgba(255, 122, 69, 0.65) : rgba(255, 255, 255, 0.06);
+            CoverArt { width: 100%; height: 100%; glyph: root.item.glyph; c1: root.item.c1; c2: root.item.c2; glyph-size: 48px; has-img: root.item.has_cover; img: root.item.cover; }
+            if root.item.badge != "" : Rectangle {
+                x: 8px;
+                y: 8px;
+                height: 20px;
+                width: cc-badge.width + 14px;
+                border-radius: 6px;
+                background: rgba(8, 9, 13, 0.62);
+                border-width: 1px;
+                border-color: rgba(255, 255, 255, 0.14);
+                cc-badge := Text { x: 7px; y: (parent.height - self.height) / 2; text: root.item.badge; font-size: 10px; color: white; }
+            }
+            if root.item.percent > 0 : Rectangle {
+                y: parent.height - 5px;
+                width: 100%;
+                height: 5px;
+                background: rgba(0, 0, 0, 0.45);
+                Rectangle { width: parent.width * root.item.percent; height: 100%; background: Theme.grad; }
+            }
+        }
+        Text {
+            text: root.item.title;
+            font-size: 13px;
+            font-weight: 600;
+            color: root.hover ? Theme.warm : Theme.text;
+            overflow: elide;
+            wrap: no-wrap;
+        }
+        Text {
+            text: root.item.subtitle;
+            font-size: 11.5px;
+            color: Theme.sub;
+            overflow: elide;
+            wrap: no-wrap;
+        }
+        HorizontalLayout {
+            height: 30px;
+            spacing: 8px;
+            alignment: start;
+            Btn { width: 62px; height: 28px; kind: 2; label: "详情"; fs: 11.5px; clicked => { root.open-detail(); } }
+            if root.show-action && root.action-label != "" : Btn {
+                width: 94px;
+                height: 28px;
+                kind: 0;
+                label: root.action-label;
+                fs: 11.5px;
+                clicked => { root.action(); }
+            }
+        }
+    }
+}
+
+component CloudGrid inherits Rectangle {
+    in property <[RecordCard]> items;
+    in property <length> min-card-width: 240px;
+    in property <float> cover-ratio: 1.08;
+    in property <length> gap: 16px;
+    in property <bool> show-action: false;
+    in property <string> action-label: "";
+    callback open-detail(string);
+    callback row-action(string);
+
+    function column-count() -> int {
+        return max(1, floor(((root.width + root.gap) / 1px) / ((root.min-card-width + root.gap) / 1px)));
+    }
+    function row-of(index: int) -> int {
+        return floor(index / root.columns);
+    }
+    function col-of(index: int) -> int {
+        return mod(index, root.columns);
+    }
+    function row-count() -> int {
+        return root.items.length == 0 ? 0 : floor((root.items.length - 1) / root.columns) + 1;
+    }
+
+    property <int> columns: root.column-count();
+    property <length> card-width: max(1px, (root.width - (root.columns - 1) * root.gap) / root.columns);
+    property <length> cover-height: root.card-width * root.cover-ratio;
+    property <length> card-height: root.cover-height + 94px;
+    height: root.items.length == 0 ? 0px : root.row-count() * root.card-height + (root.row-count() - 1) * root.gap;
+
+    for it[index] in root.items : CloudCard {
+        x: root.col-of(index) * (root.card-width + root.gap);
+        y: root.row-of(index) * (root.card-height + root.gap);
+        width: root.card-width;
+        height: root.card-height;
+        cover-height: root.cover-height;
+        item: it;
+        show-action: root.show-action;
+        action-label: root.action-label;
+        open-detail => { root.open-detail(it.series_id); }
+        action => { root.row-action(it.series_id); }
+    }
+}
+
+// ============================ 首页 ============================
+export component HomePage inherits Rectangle {
+    in property <string> status;
+    in property <bool> status-error: false;
+    in property <string> hero-title: "红果短剧";
+    in property <string> hero-pill1: "";
+    in property <string> hero-pill2: "";
+    in property <string> hero-pill3: "";
+    in property <string> hero-meta1: "";
+    in property <string> hero-meta2: "";
+    in property <string> hero-meta3: "";
+    in property <string> hero-desc: "";
+    in property <Poster> cover1;
+    in property <Poster> cover2;
+    in property <Poster> cover3;
+    in property <[Poster]> recommendations;
+    in property <[RankRow]> rank-rows;
+    callback open-player();
+    callback open-detail(string);
+    callback hero-play();
+    callback retry();
+    background: transparent;
+
+    Flickable {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            width: 100%;
+            padding-left: 26px;
+            padding-right: 26px;
+            padding-top: 2px;
+            padding-bottom: 24px;
+            spacing: 0px;
+
+        if root.status != "" : StatusBar {
+            text: root.status;
+            error: root.status-error;
+            action: root.status-error ? "重试" : "";
+            retry => { root.retry(); }
+        }
+        if root.status != "" : Rectangle { height: 10px; background: transparent; }
+
+        // 头图
+        Rectangle {
+            height: 236px;
+            border-radius: 22px;
+            clip: true;
+            background: Theme.hero-bg;
+            border-width: 1px;
+            border-color: rgba(255, 255, 255, 0.08);
+
+            Rectangle {
+                x: -80px;
+                y: -130px;
+                width: 420px;
+                height: 320px;
+                border-radius: 999px;
+                background: @radial-gradient(circle, rgba(255, 75, 62, 0.32) 0%, rgba(255, 75, 62, 0.0) 70%);
+            }
+            Rectangle {
+                x: parent.width - 440px;
+                y: parent.height - 160px;
+                width: 380px;
+                height: 300px;
+                border-radius: 999px;
+                background: @radial-gradient(circle, rgba(255, 140, 60, 0.22) 0%, rgba(255, 140, 60, 0.0) 70%);
+            }
+
+            // 扇形封面
+            Rectangle {
+                x: parent.width - 356px;
+                y: 32px;
+                width: 124px;
+                height: 172px;
+                border-radius: 13px;
+                clip: true;
+                border-width: 1px;
+                border-color: rgba(255, 255, 255, 0.16);
+                CoverArt { width: 100%; height: 100%; glyph: root.cover1.glyph; c1: root.cover1.c1; c2: root.cover1.c2; glyph-size: 62px; has-img: root.cover1.has_cover; img: root.cover1.cover; }
+            }
+            Rectangle {
+                x: parent.width - 258px;
+                y: 14px;
+                width: 128px;
+                height: 178px;
+                border-radius: 13px;
+                clip: true;
+                border-width: 1px;
+                border-color: rgba(255, 122, 69, 0.25);
+                CoverArt { width: 100%; height: 100%; glyph: root.cover2.glyph; c1: root.cover2.c1; c2: root.cover2.c2; glyph-size: 64px; has-img: root.cover2.has_cover; img: root.cover2.cover; }
+            }
+            Rectangle {
+                x: parent.width - 160px;
+                y: 34px;
+                width: 124px;
+                height: 172px;
+                border-radius: 13px;
+                clip: true;
+                border-width: 1px;
+                border-color: rgba(255, 255, 255, 0.16);
+                CoverArt { width: 100%; height: 100%; glyph: root.cover3.glyph; c1: root.cover3.c1; c2: root.cover3.c2; glyph-size: 62px; has-img: root.cover3.has_cover; img: root.cover3.cover; }
+            }
+
+            VerticalLayout {
+                x: 34px;
+                y: 14px;
+                width: 610px;
+                height: 212px;
+                spacing: 0px;
+
+                HorizontalLayout {
+                    height: 24px;
+                    spacing: 7px;
+                    alignment: start;
+                    if root.hero-pill1 != "" : Pill { label: root.hero-pill1; accent: true; }
+                    if root.hero-pill2 != "" : Pill { label: root.hero-pill2; }
+                    if root.hero-pill3 != "" : Pill { label: root.hero-pill3; }
+                }
+                Rectangle { height: 6px; background: transparent; }
+                Text {
+                    height: 46px;
+                    width: 610px;
+                    text: root.hero-title;
+                    font-size: 34px;
+                    font-weight: 800;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    wrap: no-wrap;
+                }
+                Rectangle { height: 4px; background: transparent; }
+                HorizontalLayout {
+                    height: 20px;
+                    spacing: 7px;
+                    alignment: start;
+                    cross-axis-alignment: center;
+                    if root.hero-meta1 != "" : Text { text: root.hero-meta1; font-size: 13.5px; font-weight: 700; color: #ffb37a; vertical-alignment: center; }
+                    if root.hero-meta2 != "" : Rectangle { width: 3px; height: 3px; border-radius: 2px; background: #6a7080; }
+                    if root.hero-meta2 != "" : Text { text: root.hero-meta2; font-size: 12px; color: #bfc4d1; vertical-alignment: center; }
+                    if root.hero-meta3 != "" : Rectangle { width: 3px; height: 3px; border-radius: 2px; background: #6a7080; }
+                    if root.hero-meta3 != "" : Text { text: root.hero-meta3; font-size: 12px; color: #bfc4d1; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
+                }
+                Rectangle { height: 8px; background: transparent; }
+                Text {
+                    width: 540px;
+                    height: 40px;
+                    text: root.hero-desc;
+                    font-size: 12.5px;
+                    color: #9ea4b4;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+                Rectangle { height: 10px; background: transparent; }
+                HorizontalLayout {
+                    height: 40px;
+                    spacing: 10px;
+                    alignment: start;
+                    Btn { width: 132px; height: 40px; kind: 1; icon: 4; label: "立即播放"; fs: 13.5px; clicked => { root.hero-play(); } }
+                    Btn { width: 102px; height: 40px; icon: 11; label: "追剧"; fs: 13.5px; }
+                    Btn { width: 40px; height: 40px; icon: 24; }
+                }
+            }
+        }
+
+        Rectangle { height: 16px; background: transparent; }
+        SectionHead { title: "为你推荐"; sub: "来自最新上架"; more: ""; }
+        Rectangle { height: 10px; background: transparent; }
+        PosterGrid {
+            width: 100%;
+            items: root.recommendations;
+            min-card-width: 200px;
+            gap: 16px;
+            cover-ratio: 1.10;
+            open-detail(sid) => { root.open-detail(sid); }
+        }
+        Rectangle { height: 18px; background: transparent; }
+        SectionHead { title: "热播榜"; sub: "实时榜单 · 漫剧推荐"; more: ""; }
+        Rectangle { height: 10px; background: transparent; }
+        RankGrid {
+            width: 100%;
+            items: root.rank-rows;
+            min-card-width: 300px;
+        }
+        }
+    }
+}
+
+// ============================ 剧场 ============================
+export component TheatrePage inherits Rectangle {
+    in property <string> status: "";
+    in property <bool> status-error: false;
+    in property <int> tab: 0;
+    in property <[Poster]> items;
+    in property <bool> loading: false;
+    in property <bool> show-empty: false;
+    in property <string> empty-hint: "";
+    in property <bool> has-more: true;
+    in property <string> count-label: "";
+    in property <string> more-label: "继续上滑，自动加载更多";
+    in property <[FilterDim]> filters;
+    in property <[FilterOpt]> filter-options;
+    in property <bool> filter-open: false;
+    in property <bool> filter-selected: false;
+    in property <string> filter-title: "";
+    in property <string> filter-open-key: "";
+    in property <int> filter-active: 0;
+    callback open-detail(string);
+    callback tab-clicked(int);
+    callback load-more();
+    callback refresh();
+    callback retry();
+    callback filter-open-dim(string);
+    callback filter-pick(string);
+    callback filter-close();
+    callback filter-reset();
+    background: transparent;
+
+    // 无限 feed：滚动到接近底部（或首屏未填满）时自动加载下一页
+    property <bool> near-end: flick.content-height + flick.content-y <= flick.height + 480px;
+    property <bool> auto-load: root.has-more && !root.loading && root.visible && !root.show-empty && root.items.length > 0 && root.near-end;
+    Timer {
+        interval: 180ms;
+        running: root.auto-load;
+        triggered => { root.load-more(); }
+    }
+
+    flick := Flickable {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            width: 100%;
+            padding-left: 26px;
+            padding-right: 26px;
+            padding-top: 2px;
+            padding-bottom: 24px;
+            spacing: 0px;
+
+        HorizontalLayout {
+            height: 40px;
+            spacing: 10px;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "全部短剧"; font-size: 21px; font-weight: 700; color: Theme.text; }
+                Text { text: "真实上游 · 最近更新 / 漫剧 / AI 剧与热播榜"; font-size: 11.5px; color: Theme.mute; }
+            }
+            Rectangle { horizontal-stretch: 1; background: transparent; }
+            Text { text: root.count-label; font-size: 12px; color: Theme.mute; vertical-alignment: center; }
+            Btn { width: 88px; height: 30px; icon: 22; label: "刷新"; fs: 12px; clicked => { root.refresh(); } }
+        }
+        Rectangle { height: 12px; background: transparent; }
+        HorizontalLayout {
+            height: 34px;
+            spacing: 6px;
+            TabPill { label: "最近更新"; active: root.tab == 0; clicked => { root.tab-clicked(0); } }
+            TabPill { label: "漫剧"; active: root.tab == 1; clicked => { root.tab-clicked(1); } }
+            TabPill { label: "AI 剧"; active: root.tab == 2; clicked => { root.tab-clicked(2); } }
+            TabPill { label: "热播榜"; active: root.tab == 3; clicked => { root.tab-clicked(3); } }
+        }
+        if root.filters.length > 0 : Rectangle { height: 10px; background: transparent; }
+        if root.filters.length > 0 : HorizontalLayout {
+            height: 30px;
+            spacing: 8px;
+            for f[idx] in root.filters : FilterDimChip {
+                text: f.text;
+                active: f.active || (root.filter-open && f.key == root.filter-open-key);
+                clicked => { root.filter-open-dim(f.key); }
+            }
+            Rectangle { horizontal-stretch: 1; background: transparent; }
+            if root.filter-active > 0 : FilterDimChip {
+                text: "重置筛选";
+                active: false;
+                clicked => { root.filter-reset(); }
+            }
+        }
+        if root.filters.length > 0 && root.filter-open && root.filter-options.length > 0 : Rectangle { height: 10px; background: transparent; }
+        if root.filters.length > 0 && root.filter-open && root.filter-options.length > 0 : FilterInlinePanel {
+            width: 100%;
+            options: root.filter-options;
+            title: root.filter-title;
+            selected: root.filter-selected;
+            pick(v) => { root.filter-pick(v); }
+            close => { root.filter-close(); }
+        }
+        Rectangle { height: 14px; background: transparent; }
+        if root.status != "" : StatusBar {
+            text: root.status;
+            error: root.status-error;
+            action: root.status-error ? "重试" : "";
+            retry => { root.retry(); }
+        }
+        if root.status != "" : Rectangle { height: 10px; background: transparent; }
+
+        if root.show-empty : Rectangle {
+            height: 320px;
+            border-radius: 18px;
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: Theme.line;
+            Text {
+                width: 100%;
+                height: 100%;
+                text: root.empty-hint;
+                font-size: 13px;
+                color: Theme.mute;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        if !root.show-empty : PosterGrid {
+            width: 100%;
+            items: root.items;
+            min-card-width: 200px;
+            gap: 16px;
+            cover-ratio: 1.10;
+            open-detail(sid) => { root.open-detail(sid); }
+        }
+        Rectangle { height: 18px; background: transparent; }
+        Rectangle {
+            height: 40px;
+            background: transparent;
+            Text {
+                width: 100%;
+                height: 100%;
+                text: root.more-label;
+                font-size: 12px;
+                color: root.has-more ? Theme.sub : Theme.mute;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            if root.has-more && !root.loading : TouchArea { clicked => { root.load-more(); } }
+        }
+        }
+    }
+}
+
+// ============================ 详情 ============================
+export component DetailPage inherits Rectangle {
+    in property <string> status;
+    in property <bool> status-error: false;
+    in property <string> title: "";
+    in property <string> meta-line: "";
+    in property <string> tags-line: "";
+    in property <string> intro: "";
+    in property <[string]> tags;
+    in property <Poster> cover;
+    in property <string> actor-line: "";
+    in property <string> type-line: "";
+    in property <string> release-line: "";
+    in property <string> play-line: "";
+    in property <string> ep-meta: "";
+    in property <[EpisodeState]> ep-row1;
+    in property <[EpisodeState]> ep-row2;
+    in property <[EpisodeState]> ep-row3;
+    in property <[EpisodeState]> ep-row4;
+    in property <[EpisodeState]> ep-row5;
+    in property <bool> has-prev-page: false;
+    in property <bool> has-next-page: false;
+    in property <string> page-label: "";
+    in property <string> focus-title: "";
+    in property <string> focus-hint: "";
+    in property <int> focus-ep: 1;
+    in property <[Poster]> related;
+    in property <bool> cache-mode: false;
+    in property <string> ep-hint: "点击集数即可播放";
+    in property <bool> fav-on: false;
+    in property <bool> follow-on: false;
+    in property <bool> reserve-on: false;
+    callback open-player();
+    callback back();
+    callback open-detail(string);
+    callback play-episode(int);
+    callback cache-episode(int);
+    callback cache-all-episodes();
+    callback toggle-cache-mode();
+    callback toggle-favorite();
+    callback toggle-follow();
+    callback toggle-reserve();
+    callback episode-prev();
+    callback episode-next();
+    callback retry();
+    background: transparent;
+
+    Flickable {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            width: 100%;
+            padding-left: 26px;
+            padding-right: 26px;
+            padding-top: 2px;
+            padding-bottom: 24px;
+            spacing: 0px;
+
+        if root.status != "" : StatusBar {
+            text: root.status;
+            error: root.status-error;
+            action: root.status-error ? "重试" : "";
+            retry => { root.retry(); }
+        }
+        if root.status != "" : Rectangle { height: 10px; background: transparent; }
+
+        // 顶部信息
+        HorizontalLayout {
+            height: 222px;
+            spacing: 24px;
+
+            Rectangle {
+                width: 150px;
+                height: 204px;
+                border-radius: 15px;
+                clip: true;
+                border-width: 1px;
+                border-color: rgba(255, 255, 255, 0.12);
+                CoverArt { width: 100%; height: 100%; glyph: root.cover.glyph; c1: root.cover.c1; c2: root.cover.c2; glyph-size: 84px; has-img: root.cover.has_cover; img: root.cover.cover; }
+            }
+            VerticalLayout {
+                spacing: 0px;
+                horizontal-stretch: 1;
+                Text {
+                    height: 40px;
+                    text: root.title;
+                    font-size: 30px;
+                    font-weight: 800;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    wrap: no-wrap;
+                }
+                Rectangle { height: 4px; background: transparent; }
+                HorizontalLayout {
+                    height: 20px;
+                    spacing: 8px;
+                    alignment: start;
+                    cross-axis-alignment: center;
+                    Text { text: root.meta-line; font-size: 12.5px; color: #aab0c0; vertical-alignment: center; }
+                    if root.tags-line != "" : Rectangle { width: 3px; height: 3px; border-radius: 2px; background: #666d7f; }
+                    if root.tags-line != "" : Text { text: root.tags-line; font-size: 12.5px; color: #aab0c0; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
+                }
+                Rectangle { height: 10px; background: transparent; }
+                HorizontalLayout {
+                    height: 24px;
+                    spacing: 7px;
+                    alignment: start;
+                    for t in root.tags : Pill { label: t; }
+                }
+                Rectangle { height: 10px; background: transparent; }
+                Text {
+                    width: 720px;
+                    height: 40px;
+                    text: root.intro;
+                    font-size: 12.5px;
+                    color: #9da4b4;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+                Rectangle { height: 12px; background: transparent; }
+                HorizontalLayout {
+                    height: 40px;
+                    spacing: 10px;
+                    alignment: start;
+                    Btn { width: 132px; height: 40px; kind: 1; icon: 4; label: "立即播放"; fs: 13.5px; clicked => { root.play-episode(root.focus-ep); } }
+                    Btn { width: 100px; height: 40px; kind: root.follow-on ? 2 : 0; icon: 11; label: root.follow-on ? "已追更" : "追更"; fs: 13.5px; clicked => { root.toggle-follow(); } }
+                    Btn { width: 100px; height: 40px; kind: root.fav-on ? 2 : 0; icon: 11; label: root.fav-on ? "已收藏" : "收藏"; fs: 13.5px; clicked => { root.toggle-favorite(); } }
+                    Btn { width: 100px; height: 40px; kind: root.reserve-on ? 2 : 0; icon: 12; label: root.reserve-on ? "已预约" : "预约"; fs: 13.5px; clicked => { root.toggle-reserve(); } }
+                    Btn { width: 104px; height: 40px; kind: root.cache-mode ? 2 : 0; icon: 13; label: root.cache-mode ? "完成选择" : "缓存"; fs: 13.5px; clicked => { root.toggle-cache-mode(); } }
+                    if root.cache-mode : Btn { width: 104px; height: 40px; kind: 1; icon: 13; label: "缓存全部"; fs: 13.5px; clicked => { root.cache-all-episodes(); } }
+                    Btn { width: 40px; height: 40px; icon: 24; }
+                }
+            }
+        }
+
+        Rectangle { height: 8px; background: transparent; }
+
+        // 下部：选集 + 右侧信息
+        HorizontalLayout {
+            height: 432px;
+            spacing: 20px;
+
+            // 选集面板
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 432px;
+                border-radius: 18px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                VerticalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: 16px;
+                    padding-bottom: 14px;
+                    spacing: 0px;
+
+                    HorizontalLayout {
+                        height: 30px;
+                        spacing: 10px;
+                        cross-axis-alignment: center;
+                        Text { text: "选集"; font-size: 15px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                        Text { text: root.ep-meta; font-size: 12px; color: Theme.mute; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; wrap: no-wrap; }
+                        if root.has-prev-page : IconButton { icon: 25; sz: 12px; width: 26px; height: 26px; clicked => { root.episode-prev(); } }
+                        if root.has-next-page : IconButton { icon: 20; sz: 12px; width: 26px; height: 26px; clicked => { root.episode-next(); } }
+                    }
+                    Rectangle { height: 12px; background: transparent; }
+                    HorizontalLayout { height: 40px; spacing: 8px; for e in root.ep-row1 : EpCell { horizontal-stretch: 1; e: e; clicked => { if root.cache-mode { root.cache-episode(e.n); } else { root.play-episode(e.n); } } } }
+                    Rectangle { height: 8px; background: transparent; }
+                    HorizontalLayout { height: 40px; spacing: 8px; for e in root.ep-row2 : EpCell { horizontal-stretch: 1; e: e; clicked => { if root.cache-mode { root.cache-episode(e.n); } else { root.play-episode(e.n); } } } }
+                    Rectangle { height: 8px; background: transparent; }
+                    HorizontalLayout { height: 40px; spacing: 8px; for e in root.ep-row3 : EpCell { horizontal-stretch: 1; e: e; clicked => { if root.cache-mode { root.cache-episode(e.n); } else { root.play-episode(e.n); } } } }
+                    Rectangle { height: 8px; background: transparent; }
+                    HorizontalLayout { height: 40px; spacing: 8px; for e in root.ep-row4 : EpCell { horizontal-stretch: 1; e: e; clicked => { if root.cache-mode { root.cache-episode(e.n); } else { root.play-episode(e.n); } } } }
+                    Rectangle { height: 8px; background: transparent; }
+                    HorizontalLayout { height: 40px; spacing: 8px; for e in root.ep-row5 : EpCell { horizontal-stretch: 1; e: e; clicked => { if root.cache-mode { root.cache-episode(e.n); } else { root.play-episode(e.n); } } } }
+                    Rectangle { height: 12px; background: transparent; }
+                    Rectangle { height: 1px; background: rgba(255, 255, 255, 0.06); }
+                    Rectangle { height: 12px; background: transparent; }
+                    HorizontalLayout {
+                        height: 20px;
+                        spacing: 6px;
+                        cross-axis-alignment: center;
+                        Icon { kind: 14; sz: 13px; alpha: 0.85; }
+                        Text { text: root.page-label; font-size: 11.5px; color: #ff9c7b; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                        Text { text: root.ep-hint; font-size: 11px; color: Theme.mute; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
+                    }
+                    Rectangle { height: 12px; background: transparent; }
+                    Rectangle {
+                        height: 64px;
+                        border-radius: 12px;
+                        background: rgba(255, 255, 255, 0.03);
+                        border-width: 1px;
+                        border-color: rgba(255, 255, 255, 0.055);
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 11px;
+                            cross-axis-alignment: center;
+                            Rectangle {
+                                width: 66px;
+                                height: 44px;
+                                border-radius: 8px;
+                                clip: true;
+                                CoverArt { width: 100%; height: 100%; glyph: root.cover.glyph; c1: root.cover.c1; c2: root.cover.c2; glyph-size: 24px; has-img: root.cover.has_cover; img: root.cover.cover; }
+                            }
+                            VerticalLayout {
+                                spacing: 4px;
+                                horizontal-stretch: 1;
+                                Text { text: root.focus-title; font-size: 12.5px; font-weight: 600; color: #e6e9f0; overflow: elide; wrap: no-wrap; }
+                                Text { text: root.focus-hint; font-size: 11px; color: Theme.sub; overflow: elide; wrap: no-wrap; }
+                            }
+                            Btn { width: 74px; height: 30px; label: "接着看"; fs: 12px; clicked => { root.play-episode(root.focus-ep); } }
+                        }
+                    }
+                }
+            }
+
+            // 右侧信息
+            VerticalLayout {
+                width: 292px;
+                spacing: 14px;
+                Rectangle {
+                    height: 172px;
+                    border-radius: 18px;
+                    background: Theme.panel;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    VerticalLayout {
+                        padding-left: 17px;
+                        padding-right: 17px;
+                        padding-top: 14px;
+                        spacing: 5px;
+                        Text { text: "剧集信息"; font-size: 13.5px; font-weight: 700; color: Theme.text; }
+                        HorizontalLayout { spacing: 10px; Text { width: 36px; text: "主演"; font-size: 12px; color: #5f6678; } Text { text: root.actor-line; font-size: 12px; color: #b9bfce; overflow: elide; wrap: no-wrap; horizontal-stretch: 1; } }
+                        HorizontalLayout { spacing: 10px; Text { width: 36px; text: "类型"; font-size: 12px; color: #5f6678; } Text { text: root.type-line; font-size: 12px; color: #b9bfce; overflow: elide; wrap: no-wrap; horizontal-stretch: 1; } }
+                        HorizontalLayout { spacing: 10px; Text { width: 36px; text: "地区"; font-size: 12px; color: #5f6678; } Text { text: "中国大陆"; font-size: 12px; color: #b9bfce; } }
+                        HorizontalLayout { spacing: 10px; Text { width: 36px; text: "上映"; font-size: 12px; color: #5f6678; } Text { text: root.release-line; font-size: 12px; color: #b9bfce; } }
+                        HorizontalLayout { spacing: 10px; Text { width: 36px; text: "播放"; font-size: 12px; color: #5f6678; } Text { text: root.play-line; font-size: 12px; color: #b9bfce; overflow: elide; wrap: no-wrap; horizontal-stretch: 1; } }
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: 18px; background: transparent; }
+        SectionHead { title: "相关推荐"; sub: "更多相似短剧"; more: ""; }
+        Rectangle { height: 10px; background: transparent; }
+        if root.related.length > 0 : PosterGrid {
+            width: 100%;
+            items: root.related;
+            min-card-width: 190px;
+            gap: 16px;
+            cover-ratio: 1.10;
+            open-detail(sid) => { root.open-detail(sid); }
+        }
+        if root.related.length == 0 : Rectangle {
+            height: 96px;
+            border-radius: 16px;
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: Theme.line;
+            Text {
+                width: 100%;
+                height: 100%;
+                text: "暂无相关推荐";
+                font-size: 12.5px;
+                color: Theme.mute;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        }
+    }
+}
+
+// ============================ 搜索 ============================
+export component SearchPage inherits Rectangle {
+    in-out property <string> query;
+    in property <string> status;
+    in property <bool> status-error: false;
+    in property <string> result-label: "";
+    in property <bool> show-empty: true;
+    in property <string> empty-hint: "输入关键词开始搜索，或点击左侧热搜";
+    in property <[Poster]> items;
+    in property <[HistoryChip]> history;
+    in property <bool> has-history: false;
+    in property <[HotItem]> hot-words;
+    in property <bool> hot-empty: true;
+    in property <bool> has-more: false;
+    in property <bool> loading: false;
+    in property <string> more-label: "";
+    callback open-detail(string);
+    callback search(string);
+    callback load-more();
+    callback retry();
+    background: transparent;
+
+    // 结果滚动到接近底部时自动加载下一页
+    property <bool> near-end: flick.content-height + flick.content-y <= flick.height + 320px;
+    property <bool> auto-load: root.has-more && !root.loading && root.visible && !root.show-empty && root.items.length > 0 && root.near-end;
+    Timer {
+        interval: 180ms;
+        running: root.auto-load;
+        triggered => { root.load-more(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 26px;
+        padding-right: 26px;
+        padding-top: 2px;
+        padding-bottom: 16px;
+        spacing: 22px;
+
+        // 左栏：搜索历史 + 实时热搜
+        VerticalLayout {
+            width: 338px;
+            spacing: 0px;
+            HorizontalLayout {
+                height: 22px;
+                Text { text: "搜索历史"; font-size: 13.5px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; background: transparent; }
+                Text { text: "最近 3 条"; font-size: 11px; color: Theme.mute; vertical-alignment: center; }
+            }
+            Rectangle { height: 12px; background: transparent; }
+            if !root.has-history : Text {
+                height: 29px;
+                text: "暂无搜索历史，搜索后自动记录";
+                font-size: 12px;
+                color: Theme.mute;
+                vertical-alignment: center;
+            }
+            if root.has-history : HorizontalLayout {
+                height: 30px;
+                spacing: 8px;
+                for h in root.history : Rectangle {
+                    width: htxt.width + 26px;
+                    height: 29px;
+                    border-radius: 15px;
+                    background: rgba(255, 255, 255, 0.045);
+                    border-width: 1px;
+                    border-color: rgba(255, 255, 255, 0.07);
+                    htxt := Text {
+                        x: 13px;
+                        y: (parent.height - self.height) / 2;
+                        text: h.label;
+                        font-size: 12px;
+                        color: #bcc2d1;
+                    }
+                    TouchArea { clicked => { root.query = h.query; root.search(h.query); } }
+                }
+            }
+            Rectangle { height: 16px; background: transparent; }
+
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: 16px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                VerticalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 14px;
+                    padding-bottom: 8px;
+                    spacing: 0px;
+                    HorizontalLayout {
+                        height: 22px;
+                        Text { text: "热搜榜"; font-size: 13.5px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                        Text { text: "实时更新"; font-size: 10.5px; color: Theme.mute; vertical-alignment: center; }
+                    }
+                    Rectangle { height: 8px; background: transparent; }
+                    if root.hot-empty : Text {
+                        height: 34px;
+                        text: "热榜加载中…";
+                        font-size: 12px;
+                        color: Theme.mute;
+                        vertical-alignment: center;
+                    }
+                    for h in root.hot-words : Rectangle {
+                        height: 34px;
+                        background: transparent;
+                        HorizontalLayout {
+                            spacing: 9px;
+                            cross-axis-alignment: center;
+                            Text { width: 16px; text: "\{h.rank}"; font-size: 12.5px; font-weight: 700; font-family: "Segoe UI"; color: h.top ? Theme.accent : #7c8395; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { text: h.word; font-size: 12.5px; color: #ccd1de; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; wrap: no-wrap; }
+                            if h.flag != "" : Rectangle {
+                                width: 24px; height: 18px; border-radius: 5px;
+                                background: h.tone == 1 ? rgba(255, 75, 62, 0.18) : h.tone == 2 ? rgba(255, 160, 60, 0.16) : rgba(90, 160, 255, 0.14);
+                                Text { width: 100%; height: 100%; text: h.flag; font-size: 9.5px; font-weight: 600; color: h.tone == 1 ? #ff8a70 : h.tone == 2 ? #ffb36b : #86b6ff; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                        }
+                        TouchArea { clicked => { root.query = h.word; root.search(h.word); } }
+                    }
+                }
+            }
+        }
+
+        // 右栏：搜索框 + 结果
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 0px;
+
+            Rectangle {
+                height: 44px;
+                border-radius: 12px;
+                background: #171a22;
+                border-width: 1px;
+                border-color: Theme.line;
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 8px;
+                    spacing: 10px;
+                    cross-axis-alignment: center;
+                    Icon { kind: 2; sz: 15px; alpha: 0.65; }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 100%;
+                        background: transparent;
+                        if root.query == "" : Text {
+                            x: 0px;
+                            y: (parent.height - self.height) / 2;
+                            text: "搜索剧名、演员、题材，回车搜索";
+                            font-size: 13.5px;
+                            color: #6e7585;
+                        }
+                        TextInput {
+                            x: 0px;
+                            y: 0px;
+                            width: 100%;
+                            height: 100%;
+                            text <=> root.query;
+                            font-size: 13.5px;
+                            color: Theme.text;
+                            single-line: true;
+                            vertical-alignment: center;
+                            accepted => { root.search(root.query); }
+                        }
+                    }
+                    Btn {
+                        width: 72px;
+                        height: 30px;
+                        kind: 1;
+                        label: "搜索";
+                        fs: 12.5px;
+                        clicked => { root.search(root.query); }
+                    }
+                }
+            }
+            if root.status != "" : Rectangle { height: 10px; background: transparent; }
+            if root.status != "" : StatusBar {
+                text: root.status;
+                error: root.status-error;
+                action: root.status-error ? "重试" : "";
+                retry => { root.retry(); }
+            }
+            Rectangle { height: 12px; background: transparent; }
+            HorizontalLayout {
+                height: 32px;
+                spacing: 9px;
+                Text { text: "搜索结果"; font-size: 15.5px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                Text { text: root.result-label; font-size: 11.5px; color: Theme.mute; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; wrap: no-wrap; }
+            }
+            Rectangle { height: 12px; background: transparent; }
+
+            if root.show-empty : Rectangle {
+                vertical-stretch: 1;
+                border-radius: 16px;
+                background: rgba(255, 255, 255, 0.02);
+                border-width: 1px;
+                border-color: rgba(255, 255, 255, 0.05);
+                Text {
+                    width: 100%;
+                    height: 100%;
+                    text: root.empty-hint;
+                    font-size: 13px;
+                    color: Theme.mute;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            flick := Flickable {
+                width: 100%;
+                vertical-stretch: 1;
+                visible: !root.show-empty;
+                content-width: self.width;
+                    content-height: search-grid.height + 66px;
+                    search-grid := PosterGrid {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        items: root.items;
+                        min-card-width: 180px;
+                        gap: 16px;
+                        cover-ratio: 1.10;
+                        open-detail(sid) => { root.open-detail(sid); }
+                    }
+                    Rectangle {
+                        x: 0px;
+                        y: search-grid.height + 10px;
+                        width: parent.width;
+                        height: 48px;
+                        background: transparent;
+                        if root.has-more : Btn {
+                            x: (parent.width - self.width) / 2;
+                            y: 4px;
+                            width: 148px;
+                            height: 36px;
+                            kind: 0;
+                            label: root.more-label;
+                            fs: 12.5px;
+                            clicked => { if !root.loading { root.load-more(); } }
+                        }
+                        if !root.has-more && root.more-label != "" : Text {
+                            width: 100%;
+                            height: 100%;
+                            text: root.more-label;
+                            font-size: 12px;
+                            color: Theme.mute;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+        }
+    }
+}
+
+// ============================ 我的 ============================
+export component ProfilePage inherits Rectangle {
+    in property <string> status: "";
+    in property <bool> status-error: false;
+    in property <string> user-name: "本地访客";
+    in property <string> user-badge: "未登录";
+    in property <string> user-avatar: "访";
+    in property <string> user-sub1: "";
+    in property <string> user-sub2: "";
+    in property <[StatCell]> stats;
+    in property <[RecordCard]> continues;
+    in property <bool> has-continues: false;
+    in property <[Poster]> latest-list;
+    in property <bool> has-latest: false;
+    in property <string> latest-empty: "暂无最新上架";
+    in property <[DayCell]> calendar;
+    in property <string> calendar-month: "";
+    in property <bool> has-calendar-feature: false;
+    in property <RecordCard> calendar-feature;
+    in property <string> calendar-feature-sub: "";
+    in property <[OfflineRow]> offline-rows;
+    in property <bool> has-offline: false;
+    in property <string> offline-summary: "";
+    in property <bool> offline-any: false;
+    in property <string> media-cache-summary: "";
+    in property <bool> media-cache-removable: false;
+    in property <bool> logged-in: false;
+    in property <string> account-pill: "匿名设备模式";
+    callback open-detail(string);
+    callback resume(string, int);
+    callback clear-history();
+    callback play-offline(string, int);
+    callback remove-offline(string);
+    callback retry-offline(string);
+    callback clear-offline();
+    callback clear-media-cache();
+    callback open-login();
+    callback logout();
+    callback retry();
+    background: transparent;
+
+    Flickable {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            width: 100%;
+            padding-left: 26px;
+            padding-right: 26px;
+            padding-top: 2px;
+            padding-bottom: 28px;
+            spacing: 0px;
+
+            if root.status != "" : StatusBar {
+                text: root.status;
+                error: root.status-error;
+                action: root.status-error ? "重试" : "";
+                retry => { root.retry(); }
+            }
+            if root.status != "" : Rectangle { height: 10px; background: transparent; }
+
+            // 账号卡片（真实状态：未登录为本地访客；登录后展示 Passport 核验昵称与脱敏 UID）
+            Rectangle {
+                height: 104px;
+                border-radius: 20px;
+                clip: true;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                Rectangle {
+                    width: 100%;
+                    height: 100%;
+                    border-radius: 20px;
+                    background: @linear-gradient(100deg, rgba(255, 75, 62, 0.22) 0%, rgba(120, 60, 190, 0.14) 45%, rgba(0, 0, 0, 0.0) 78%);
+                }
+                Rectangle {
+                    x: parent.width - 300px;
+                    y: -170px;
+                    width: 300px;
+                    height: 300px;
+                    border-radius: 999px;
+                    background: @radial-gradient(circle, rgba(255, 122, 69, 0.32) 0%, rgba(255, 122, 69, 0.0) 66%);
+                }
+                HorizontalLayout {
+                    padding-left: 24px;
+                    padding-right: 24px;
+                    spacing: 16px;
+                    cross-axis-alignment: center;
+                    Rectangle {
+                        width: 62px;
+                        height: 62px;
+                        border-radius: 31px;
+                        background: @linear-gradient(140deg, #4d2b6e 0%, #ff5b47 100%);
+                        border-width: 2px;
+                        border-color: rgba(255, 255, 255, 0.22);
+                        Text { width: 100%; height: 100%; text: root.user-avatar; font-size: 24px; font-weight: 700; color: white; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    VerticalLayout {
+                        spacing: 5px;
+                        HorizontalLayout {
+                            spacing: 9px;
+                            alignment: start;
+                            cross-axis-alignment: center;
+                            Text { text: root.user-name; font-size: 20px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                            Pill { label: root.user-badge; outline: true; }
+                        }
+                        HorizontalLayout {
+                            spacing: 7px;
+                            alignment: start;
+                            cross-axis-alignment: center;
+                            if root.user-sub1 != "" : Text { text: root.user-sub1; font-size: 11.5px; color: Theme.sub; vertical-alignment: center; }
+                            if root.user-sub1 != "" && root.user-sub2 != "" : Rectangle { width: 3px; height: 3px; border-radius: 2px; background: #646b7c; }
+                            if root.user-sub2 != "" : Text { text: root.user-sub2; font-size: 11.5px; color: Theme.sub; vertical-alignment: center; }
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; background: transparent; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: end;
+                        cross-axis-alignment: center;
+                        Pill { label: root.account-pill; outline: true; }
+                        if root.logged-in : Btn {
+                            width: 96px;
+                            height: 34px;
+                            kind: 2;
+                            label: "退出登录";
+                            fs: 12.5px;
+                            clicked => { root.logout(); }
+                        }
+                        if !root.logged-in : Btn {
+                            width: 112px;
+                            height: 34px;
+                            kind: 1;
+                            label: "登录账号";
+                            fs: 12.5px;
+                            clicked => { root.open-login(); }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 14px; background: transparent; }
+            HorizontalLayout {
+                height: 80px;
+                spacing: 14px;
+                for s in root.stats : StatCard {
+                    horizontal-stretch: 1;
+                    num: s.num;
+                    unit: s.unit;
+                    label: s.label;
+                    icon: s.icon;
+                }
+            }
+            Rectangle { height: 18px; background: transparent; }
+
+            // 继续观看（真实本地播放历史 · 自适应瀑布流）
+            HorizontalLayout {
+                height: 28px;
+                spacing: 10px;
+                cross-axis-alignment: center;
+                Text { text: "继续观看"; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                Text { text: "来自本机播放历史"; font-size: 11.5px; color: Theme.mute; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; background: transparent; }
+                if root.has-continues : Btn {
+                    width: 92px;
+                    height: 28px;
+                    label: "清空记录";
+                    fs: 11.5px;
+                    clicked => { root.clear-history(); }
+                }
+            }
+            Rectangle { height: 10px; background: transparent; }
+            if root.has-continues : ContinueGrid {
+                width: 100%;
+                items: root.continues;
+                min-card-width: 260px;
+                gap: 14px;
+                cover-ratio: 0.58;
+                resume(sid, ep) => { root.resume(sid, ep); }
+            }
+            if !root.has-continues : Rectangle {
+                height: 116px;
+                border-radius: 16px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 7px;
+                    Text { text: "还没有播放记录"; font-size: 13px; color: #b9bfce; horizontal-alignment: center; }
+                    Text { text: "在详情页点击「立即播放」，播放成功后会自动记录在这里"; font-size: 11.5px; color: Theme.mute; horizontal-alignment: center; }
+                }
+            }
+            Rectangle { height: 20px; background: transparent; }
+
+            // 最新上架（真实上游最新上架列表 · 自适应瀑布流）
+            HorizontalLayout {
+                height: 28px;
+                spacing: 10px;
+                cross-axis-alignment: center;
+                Text { text: "最新上架"; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; background: transparent; }
+                Text { text: "来自最新上架接口"; font-size: 11.5px; color: Theme.mute; vertical-alignment: center; }
+            }
+            Rectangle { height: 10px; background: transparent; }
+            if root.has-latest : PosterGrid {
+                width: 100%;
+                items: root.latest-list;
+                min-card-width: 190px;
+                gap: 16px;
+                cover-ratio: 1.10;
+                open-detail(sid) => { root.open-detail(sid); }
+            }
+            if !root.has-latest : Rectangle {
+                height: 128px;
+                border-radius: 16px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                Text {
+                    width: 100%;
+                    height: 100%;
+                    text: root.latest-empty;
+                    font-size: 12.5px;
+                    color: Theme.mute;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle { height: 20px; background: transparent; }
+
+            // 上新日历（真实当前周 + 真实今日上新剧目）
+            Rectangle {
+                height: 214px;
+                border-radius: 16px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                VerticalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 14px;
+                    padding-bottom: 10px;
+                    spacing: 0px;
+                    HorizontalLayout {
+                        height: 22px;
+                        Text { text: "上新日历"; font-size: 13.5px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            alignment: start;
+                            cross-axis-alignment: center;
+                            Text { text: root.calendar-month; font-size: 11.5px; color: Theme.mute; vertical-alignment: center; }
+                            Icon { kind: 21; sz: 11px; alpha: 0.55; }
+                        }
+                    }
+                    Rectangle { height: 8px; background: transparent; }
+                    HorizontalLayout {
+                        height: 58px;
+                        spacing: 4px;
+                        for d in root.calendar : Rectangle {
+                            horizontal-stretch: 1;
+                            height: 58px;
+                            border-radius: 11px;
+                            background: d.is_today ? Theme.grad : rgba(255, 255, 255, 0.03);
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 3px;
+                                Text { text: d.label; font-size: 10px; color: d.is_today ? white : Theme.mute; horizontal-alignment: center; }
+                                Text { text: "\{d.day}"; font-size: 13.5px; font-weight: d.is_today ? 700 : 600; color: d.is_today ? white : #c8cdd9; horizontal-alignment: center; font-family: "Segoe UI"; }
+                            }
+                        }
+                    }
+                    Rectangle { height: 8px; background: transparent; }
+                    Rectangle { height: 1px; background: rgba(255, 255, 255, 0.06); }
+                    Rectangle { height: 8px; background: transparent; }
+                    if root.has-calendar-feature : Rectangle {
+                        height: 54px;
+                        background: transparent;
+                        TouchArea { clicked => { if root.calendar-feature.series_id != "" { root.open-detail(root.calendar-feature.series_id); } } }
+                        HorizontalLayout {
+                            spacing: 11px;
+                            cross-axis-alignment: center;
+                            Rectangle { width: 44px; height: 54px; border-radius: 8px; clip: true; CoverArt { width: 100%; height: 100%; glyph: root.calendar-feature.glyph; c1: root.calendar-feature.c1; c2: root.calendar-feature.c2; glyph-size: 20px; has-img: root.calendar-feature.has_cover; img: root.calendar-feature.cover; } }
+                            VerticalLayout {
+                                spacing: 3px;
+                                horizontal-stretch: 1;
+                                Text { text: root.calendar-feature.title; font-size: 12px; font-weight: 500; color: #d6dae4; overflow: elide; wrap: no-wrap; }
+                                Text { text: root.calendar-feature-sub; font-size: 10.5px; color: Theme.mute; overflow: elide; wrap: no-wrap; }
+                            }
+                            Btn { width: 62px; height: 28px; kind: 2; label: "查看"; fs: 11.5px; clicked => { root.open-detail(root.calendar-feature.series_id); } }
+                        }
+                    }
+                    if !root.has-calendar-feature : Rectangle {
+                        height: 54px;
+                        background: transparent;
+                        Text { width: 100%; height: 100%; text: "今日暂无上新剧目"; font-size: 12px; color: Theme.mute; vertical-alignment: center; }
+                    }
+                }
+            }
+            Rectangle { height: 20px; background: transparent; }
+
+            // 离线缓存（真实离线缓存库 · 自适应瀑布流）
+            HorizontalLayout {
+                height: 28px;
+                spacing: 8px;
+                cross-axis-alignment: center;
+                Text { text: "离线缓存"; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                Text { text: root.offline-summary; font-size: 11.5px; color: Theme.mute; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; background: transparent; }
+                if root.media-cache-removable : Btn {
+                    width: 88px;
+                    height: 28px;
+                    label: "清理缓存";
+                    fs: 11px;
+                    clicked => { root.clear-media-cache(); }
+                }
+                if root.offline-any : Btn {
+                    width: 62px;
+                    height: 28px;
+                    label: "清空";
+                    fs: 11px;
+                    clicked => { root.clear-offline(); }
+                }
+            }
+            Rectangle { height: 4px; background: transparent; }
+            Text { text: root.media-cache-summary; font-size: 11px; color: Theme.mute; overflow: elide; wrap: no-wrap; }
+            Rectangle { height: 10px; background: transparent; }
+            if root.has-offline : OfflineGrid {
+                width: 100%;
+                items: root.offline-rows;
+                min-card-width: 260px;
+                gap: 14px;
+                cover-ratio: 0.58;
+                play-offline(sid, ep) => { root.play-offline(sid, ep); }
+                remove-offline(sid) => { root.remove-offline(sid); }
+                retry-offline(sid) => { root.retry-offline(sid); }
+            }
+            if !root.has-offline : Rectangle {
+                height: 116px;
+                border-radius: 16px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 7px;
+                    Text { text: "暂无离线缓存"; font-size: 13px; color: #b9bfce; horizontal-alignment: center; }
+                    Text { text: "在剧集详情页点击「缓存」，选择剧集即可离线观看"; font-size: 11.5px; color: Theme.mute; horizontal-alignment: center; }
+                }
+            }
+        }
+    }
+}
+
+// ============================ 登录 ============================
+export component CloudPage inherits Rectangle {
+    in property <int> tab: 0;
+    in property <string> status: "";
+    in property <bool> status-error: false;
+    in property <bool> loading: false;
+    in property <bool> busy: false;
+    in property <bool> logged-in: false;
+    in property <[RecordCard]> items;
+    in property <string> empty-hint: "";
+    in property <string> action-label: "";
+    in property <bool> show-action: false;
+    in property <bool> has-more: false;
+    in property <string> more-label: "加载更多";
+    in property <string> count-label: "";
+    in property <bool> has-prev-page: false;
+    in property <bool> has-next-page: false;
+    in property <string> page-label: "";
+    in property <string> sync-summary: "";
+    in property <string> sync-message: "";
+    in property <bool> sync-ready: false;
+    callback tab-clicked(int);
+    callback refresh();
+    callback pending();
+    callback open-login();
+    callback open-detail(string);
+    callback row-action(string);
+    callback load-more();
+    callback page-prev();
+    callback page-next();
+    callback sync-preview();
+    callback sync-commit();
+    background: transparent;
+
+    Flickable {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            width: 100%;
+            padding-left: 26px;
+            padding-right: 26px;
+            padding-top: 2px;
+            padding-bottom: 24px;
+            spacing: 0px;
+
+            if root.status != "" : StatusBar {
+                text: root.status;
+                error: root.status-error;
+                action: root.status-error ? "重试" : "";
+                retry => { root.refresh(); }
+            }
+            if root.status != "" : Rectangle { height: 10px; background: transparent; }
+
+            // 顶部说明与账号操作
+            Rectangle {
+                height: 78px;
+                border-radius: 16px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                HorizontalLayout {
+                    padding-left: 18px;
+                    padding-right: 16px;
+                    spacing: 10px;
+                    cross-axis-alignment: center;
+                    VerticalLayout {
+                        spacing: 4px;
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            cross-axis-alignment: center;
+                            Text { text: "红果云端片单"; font-size: 15px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                            Pill { label: root.logged-in ? "账号已登录" : "未登录"; outline: true; }
+                        }
+                        Text {
+                            text: "云收藏、云历史与进度同步、追更、预约均使用已登录账号读写；写操作仅提交一次，结果未确认时会保留记录并提示核对，不会连续重复提交。";
+                            font-size: 11.5px;
+                            color: Theme.mute;
+                            overflow: elide;
+                            wrap: no-wrap;
+                        }
+                    }
+                    if !root.logged-in : Btn { width: 92px; height: 34px; kind: 1; label: "去登录"; fs: 12.5px; clicked => { root.open-login(); } }
+                    Btn { width: 78px; height: 34px; kind: 0; icon: 22; label: "刷新"; fs: 12.5px; clicked => { root.refresh(); } }
+                    Btn { width: 96px; height: 34px; kind: 0; label: "核对未决"; fs: 12.5px; clicked => { root.pending(); } }
+                }
+            }
+            Rectangle { height: 12px; background: transparent; }
+
+            // 分区标签
+            HorizontalLayout {
+                height: 34px;
+                spacing: 8px;
+                alignment: start;
+                cross-axis-alignment: center;
+                TabPill { label: "云收藏"; active: root.tab == 0; clicked => { root.tab-clicked(0); } }
+                TabPill { label: "云历史"; active: root.tab == 1; clicked => { root.tab-clicked(1); } }
+                TabPill { label: "追更"; active: root.tab == 2; clicked => { root.tab-clicked(2); } }
+                TabPill { label: "预约"; active: root.tab == 3; clicked => { root.tab-clicked(3); } }
+                Rectangle { horizontal-stretch: 1; background: transparent; }
+                if root.busy : Pill { label: "云端操作进行中…"; accent: true; }
+                Text { text: root.count-label; font-size: 11.5px; color: Theme.mute; vertical-alignment: center; }
+            }
+            Rectangle { height: 10px; background: transparent; }
+
+            // 云历史 · 本机进度同步
+            if root.tab == 1 : Rectangle {
+                height: 98px;
+                border-radius: 16px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                VerticalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 12px;
+                    padding-bottom: 10px;
+                    spacing: 7px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        cross-axis-alignment: center;
+                        VerticalLayout {
+                            spacing: 3px;
+                            horizontal-stretch: 1;
+                            Text { text: "本机进度同步到手机"; font-size: 12.5px; font-weight: 600; color: Theme.text; overflow: elide; wrap: no-wrap; }
+                            Text { text: root.sync-summary; font-size: 11px; color: Theme.mute; overflow: elide; wrap: no-wrap; }
+                        }
+                        Btn { width: 92px; height: 30px; kind: 0; label: "预览同步"; fs: 12px; clicked => { root.sync-preview(); } }
+                        if root.sync-ready : Btn { width: 92px; height: 30px; kind: 1; label: "确认同步"; fs: 12px; clicked => { root.sync-commit(); } }
+                    }
+                    if root.sync-message != "" : Text {
+                        text: root.sync-message;
+                        font-size: 11px;
+                        color: root.sync-ready ? #ffb37a : #9da4b4;
+                        overflow: elide;
+                        wrap: no-wrap;
+                    }
+                }
+            }
+            if root.tab == 1 : Rectangle { height: 10px; background: transparent; }
+
+            // 云端片单（自适应瀑布流卡片）
+            if root.items.length > 0 : CloudGrid {
+                width: 100%;
+                items: root.items;
+                min-card-width: 240px;
+                gap: 16px;
+                cover-ratio: 1.08;
+                show-action: root.show-action;
+                action-label: root.action-label;
+                open-detail(sid) => { root.open-detail(sid); }
+                row-action(sid) => { root.row-action(sid); }
+            }
+            if root.items.length == 0 : Rectangle {
+                height: 220px;
+                border-radius: 16px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Text { text: root.empty-hint; font-size: 12.5px; color: #b9bfce; horizontal-alignment: center; }
+                    if root.loading : Text { text: "正在读取…"; font-size: 11px; color: Theme.mute; horizontal-alignment: center; }
+                }
+            }
+
+            // 本地分页 + 远端加载更多
+            if root.items.length > 0 : HorizontalLayout {
+                height: 40px;
+                spacing: 10px;
+                alignment: center;
+                cross-axis-alignment: center;
+                if root.has-prev-page : Btn { width: 82px; height: 30px; kind: 0; icon: 25; label: "上一页"; fs: 11.5px; clicked => { root.page-prev(); } }
+                if root.page-label != "" : Text { text: root.page-label; font-size: 11.5px; color: Theme.mute; vertical-alignment: center; }
+                if root.has-next-page : Btn { width: 82px; height: 30px; kind: 0; label: "下一页"; fs: 11.5px; clicked => { root.page-next(); } }
+                if root.has-more : Btn { width: 118px; height: 30px; kind: 0; label: root.more-label; fs: 12px; clicked => { root.load-more(); } }
+            }
+        }
+    }
+}
+
+export component LoginPage inherits Rectangle {
+    in property <int> tab: 0;
+    in property <image> qr-image;
+    in property <bool> qr-has-image: false;
+    in property <bool> qr-loading: true;
+    in property <bool> qr-dimmed: false;
+    in property <string> qr-overlay-title: "";
+    in property <string> qr-overlay-sub: "";
+    in property <bool> qr-show-refresh: false;
+    in property <string> qr-status-title: "正在获取二维码…";
+    in property <string> qr-status-sub: "请稍候，二维码即将显示";
+    in property <bool> status-error: false;
+    // 手机号短信登录（M5）
+    in-out property <string> sms-phone: "";
+    in-out property <string> sms-code: "";
+    in property <bool> sms-busy: false;
+    in property <int> sms-retry: 0;
+    in property <string> sms-phase: "idle";
+    in property <bool> sms-has-verification: false;
+    in property <string> sms-verify-destination: "";
+    in property <string> sms-verify-content: "";
+    in property <string> sms-verify-expires-label: "";
+    in property <string> sms-error: "";
+    in property <string> sms-send-label: "获取验证码";
+    in property <string> sms-login-label: "登录";
+    in property <string> sms-continue-label: "我已完成验证，继续";
+    in property <string> sms-hint: "";
+    callback close();
+    callback tab-changed(int);
+    callback qr-refresh();
+    callback sms-send(string);
+    callback sms-login(string, string);
+    callback sms-continue();
+    background: transparent;
+
+    // 背景光晕
+    Rectangle {
+        x: parent.width - 720px;
+        y: -260px;
+        width: 820px;
+        height: 820px;
+        border-radius: 999px;
+        background: @radial-gradient(circle, rgba(255, 96, 62, 0.20) 0%, rgba(255, 96, 62, 0.0) 68%);
+    }
+    Rectangle {
+        x: -260px;
+        y: parent.height - 520px;
+        width: 760px;
+        height: 760px;
+        border-radius: 999px;
+        background: @radial-gradient(circle, rgba(110, 66, 200, 0.20) 0%, rgba(110, 66, 200, 0.0) 68%);
+    }
+
+    // 返回按钮
+    Rectangle {
+        x: 26px;
+        y: 20px;
+        width: 92px;
+        height: 34px;
+        border-radius: 10px;
+        background: back-ta.has-hover ? rgba(255, 255, 255, 0.10) : rgba(255, 255, 255, 0.045);
+        border-width: 1px;
+        border-color: Theme.line;
+        HorizontalLayout {
+            alignment: center;
+            cross-axis-alignment: center;
+            spacing: 6px;
+            padding-left: 8px;
+            Icon { kind: 25; sz: 13px; alpha: 0.85; }
+            Text { text: "返回"; font-size: 12.5px; color: #cdd2de; vertical-alignment: center; }
+        }
+        back-ta := TouchArea { clicked => { root.close(); } }
+    }
+
+    // 居中卡片
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 940px;
+        height: 600px;
+        border-radius: 26px;
+        clip: true;
+        background: #12141b;
+        border-width: 1px;
+        border-color: rgba(255, 255, 255, 0.09);
+        HorizontalLayout {
+            spacing: 0px;
+
+            // 左侧品牌面板
+            Rectangle {
+                width: 384px;
+                height: 100%;
+                clip: true;
+                background: @linear-gradient(150deg, #3a1a2a 0%, #2a1630 42%, #17131f 100%);
+                Rectangle {
+                    x: -160px;
+                    y: -160px;
+                    width: 460px;
+                    height: 460px;
+                    border-radius: 999px;
+                    background: @radial-gradient(circle, rgba(255, 122, 69, 0.42) 0%, rgba(255, 122, 69, 0.0) 66%);
+                }
+                Rectangle {
+                    x: 150px;
+                    y: parent.height - 300px;
+                    width: 360px;
+                    height: 360px;
+                    border-radius: 999px;
+                    background: @radial-gradient(circle, rgba(120, 70, 210, 0.36) 0%, rgba(120, 70, 210, 0.0) 68%);
+                }
+                VerticalLayout {
+                    padding-left: 40px;
+                    padding-right: 40px;
+                    padding-top: 50px;
+                    padding-bottom: 38px;
+                    spacing: 0px;
+                    HorizontalLayout {
+                        alignment: start;
+                        cross-axis-alignment: center;
+                        spacing: 11px;
+                        Rectangle {
+                            width: 42px;
+                            height: 42px;
+                            border-radius: 13px;
+                            background: Theme.grad;
+                            Icon { kind: 4; sz: 22px; x: (parent.width - self.width) / 2 + 1px; y: (parent.height - self.height) / 2; }
+                        }
+                        Text { text: "红果短剧"; font-size: 25px; font-weight: 800; color: white; vertical-alignment: center; }
+                    }
+                    Rectangle { height: 28px; background: transparent; }
+                    Text { text: "好剧随心看\n精彩不间断"; font-size: 30px; font-weight: 800; color: white; }
+                    Rectangle { height: 14px; background: transparent; }
+                    Text { text: "海量热门短剧，高清流畅播放"; font-size: 13px; color: rgba(255, 255, 255, 0.72); }
+                    Rectangle { height: 34px; background: transparent; }
+                    HorizontalLayout {
+                        alignment: start;
+                        cross-axis-alignment: center;
+                        spacing: 10px;
+                        Rectangle { width: 28px; height: 28px; border-radius: 9px; background: rgba(255, 255, 255, 0.12); Icon { kind: 12; sz: 14px; x: 7px; y: 7px; } }
+                        Text { text: "每日上新 · 热播榜实时更新"; font-size: 13px; color: rgba(255, 255, 255, 0.86); vertical-alignment: center; }
+                    }
+                    Rectangle { height: 14px; background: transparent; }
+                    HorizontalLayout {
+                        alignment: start;
+                        cross-axis-alignment: center;
+                        spacing: 10px;
+                        Rectangle { width: 28px; height: 28px; border-radius: 9px; background: rgba(255, 255, 255, 0.12); Icon { kind: 13; sz: 14px; x: 7px; y: 7px; } }
+                        Text { text: "离线缓存 · 随时随地想看就看"; font-size: 13px; color: rgba(255, 255, 255, 0.86); vertical-alignment: center; }
+                    }
+                    Rectangle { height: 14px; background: transparent; }
+                    HorizontalLayout {
+                        alignment: start;
+                        cross-axis-alignment: center;
+                        spacing: 10px;
+                        Rectangle { width: 28px; height: 28px; border-radius: 9px; background: rgba(255, 255, 255, 0.12); Icon { kind: 3; sz: 14px; x: 7px; y: 7px; } }
+                        Text { text: "账号登录 · 本机会话加密保存"; font-size: 13px; color: rgba(255, 255, 255, 0.86); vertical-alignment: center; }
+                    }
+                    Rectangle { vertical-stretch: 1; background: transparent; }
+                    Text { text: "使用红果 App 扫码即可安全登录，无需输入密码"; font-size: 11.5px; color: rgba(255, 255, 255, 0.55); wrap: word-wrap; }
+                }
+            }
+
+            // 右侧表单区
+            VerticalLayout {
+                horizontal-stretch: 1;
+                height: 100%;
+                padding-left: 46px;
+                padding-right: 46px;
+                padding-top: 40px;
+                padding-bottom: 28px;
+                spacing: 0px;
+
+                Text { text: "登录红果短剧"; font-size: 23px; font-weight: 700; color: Theme.text; }
+                Rectangle { height: 6px; background: transparent; }
+                Text { text: "登录后可同步账号资料，并在本机安全保存会话"; font-size: 12.5px; color: Theme.sub; }
+                Rectangle { height: 22px; background: transparent; }
+
+                // 登录方式 Tabs
+                HorizontalLayout {
+                    height: 42px;
+                    spacing: 28px;
+                    alignment: start;
+                    cross-axis-alignment: center;
+                    Rectangle {
+                        width: 72px;
+                        height: 40px;
+                        background: transparent;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 7px;
+                            Text { text: "扫码登录"; font-size: 16px; font-weight: root.tab == 0 ? 700 : 500; color: root.tab == 0 ? Theme.text : #7f8699; horizontal-alignment: center; }
+                            Rectangle { height: 3px; width: 52px; border-radius: 2px; background: root.tab == 0 ? Theme.grad : transparent; }
+                        }
+                        TouchArea { clicked => { root.tab-changed(0); } }
+                    }
+                    Rectangle {
+                        width: 88px;
+                        height: 40px;
+                        background: transparent;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 7px;
+                            Text { text: "手机号登录"; font-size: 16px; font-weight: root.tab == 1 ? 700 : 500; color: root.tab == 1 ? Theme.text : #7f8699; horizontal-alignment: center; }
+                            Rectangle { height: 3px; width: 68px; border-radius: 2px; background: root.tab == 1 ? Theme.grad : transparent; }
+                        }
+                        TouchArea { clicked => { root.tab-changed(1); } }
+                    }
+                }
+                Rectangle { height: 1px; background: rgba(255, 255, 255, 0.07); }
+                Rectangle { height: 26px; background: transparent; }
+
+                if root.tab == 0 : VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 0px;
+                    HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 236px;
+                            height: 236px;
+                            border-radius: 20px;
+                            background: #ffffff;
+                            border-width: 1px;
+                            border-color: rgba(255, 255, 255, 0.14);
+                            clip: true;
+                            if root.qr-has-image && !root.qr-loading : Image {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                width: 212px;
+                                height: 212px;
+                                source: root.qr-image;
+                                image-fit: contain;
+                            }
+                            if root.qr-loading : Text {
+                                x: 0px;
+                                y: 0px;
+                                width: 100%;
+                                height: 100%;
+                                text: "正在获取二维码…";
+                                font-size: 13px;
+                                color: #5c6070;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            if root.qr-dimmed : Rectangle {
+                                x: 0px;
+                                y: 0px;
+                                width: 100%;
+                                height: 100%;
+                                background: rgba(12, 14, 20, 0.86);
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 8px;
+                                    Text { text: root.qr-overlay-title; font-size: 17px; font-weight: 700; color: white; horizontal-alignment: center; }
+                                    Text { text: root.qr-overlay-sub; font-size: 12px; color: rgba(255, 255, 255, 0.72); horizontal-alignment: center; }
+                                    if root.qr-show-refresh : HorizontalLayout {
+                                        height: 44px;
+                                        alignment: center;
+                                        Btn { width: 126px; height: 34px; kind: 1; label: "刷新二维码"; fs: 12.5px; clicked => { root.qr-refresh(); } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle { height: 20px; background: transparent; }
+                    Text { text: root.qr-status-title; font-size: 15px; font-weight: 600; color: root.status-error ? #ff9c86 : Theme.text; horizontal-alignment: center; }
+                    Rectangle { height: 6px; background: transparent; }
+                    Text { text: root.qr-status-sub; font-size: 12px; color: root.status-error ? #e0a090 : Theme.sub; horizontal-alignment: center; }
+                    Rectangle { height: 18px; background: transparent; }
+                    Rectangle {
+                        width: 360px;
+                        height: 36px;
+                        border-radius: 12px;
+                        background: rgba(255, 255, 255, 0.035);
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        Text { x: 0px; y: 0px; width: 100%; height: 100%; text: "打开红果短剧 App → 右上角「+」→ 扫一扫"; font-size: 11.5px; color: #9aa1b2; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+
+                if root.tab == 1 : VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: start;
+                    spacing: 0px;
+
+                    // 需要额外手机验证时展示官方指引与继续按钮
+                    if root.sms-has-verification : VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: start;
+                        spacing: 0px;
+                        Text {
+                            width: 100%;
+                            text: "需要完成手机号安全验证";
+                            font-size: 17px;
+                            font-weight: 700;
+                            color: Theme.text;
+                            horizontal-alignment: center;
+                        }
+                        Rectangle { height: 8px; background: transparent; }
+                        Text {
+                            width: 100%;
+                            text: "请按以下指引在手机短信中完成验证";
+                            font-size: 12px;
+                            color: Theme.sub;
+                            horizontal-alignment: center;
+                        }
+                        Rectangle { height: 16px; background: transparent; }
+                        Text {
+                            width: 100%;
+                            text: "验证号码：\{root.sms-verify-destination}";
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: #eef0f5;
+                            horizontal-alignment: center;
+                        }
+                        Rectangle { height: 10px; background: transparent; }
+                        Text {
+                            width: 100%;
+                            text: root.sms-verify-content;
+                            font-size: 13px;
+                            color: Theme.text;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        Rectangle { height: 10px; background: transparent; }
+                        Text {
+                            width: 100%;
+                            text: root.sms-verify-expires-label;
+                            font-size: 11.5px;
+                            color: Theme.sub;
+                            horizontal-alignment: center;
+                        }
+                        if root.sms-error != "" : Rectangle { height: 12px; background: transparent; }
+                        if root.sms-error != "" : Text {
+                            width: 100%;
+                            text: root.sms-error;
+                            font-size: 11.5px;
+                            color: #ffb3a4;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        Rectangle { height: 20px; background: transparent; }
+                        HorizontalLayout {
+                            alignment: center;
+                            Btn {
+                                width: 232px;
+                                height: 42px;
+                                kind: 1;
+                                label: root.sms-continue-label;
+                                fs: 13px;
+                                opacity: root.sms-busy ? 0.55 : 1.0;
+                                clicked => { if (!root.sms-busy) { root.sms-continue(); } }
+                            }
+                        }
+                        Rectangle { height: 14px; background: transparent; }
+                        Text {
+                            width: 100%;
+                            text: "请完成手机上的官方验证后，再点击继续";
+                            font-size: 11px;
+                            color: Theme.mute;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    // 手机号 + 短信验证码表单
+                    if !root.sms-has-verification : VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: start;
+                        spacing: 0px;
+
+                        HorizontalLayout {
+                            height: 44px;
+                            spacing: 10px;
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 100%;
+                                border-radius: 12px;
+                                background: #171a22;
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                if root.sms-phone == "" : Text {
+                                    x: 14px;
+                                    y: (parent.height - self.height) / 2;
+                                    text: "请输入 11 位手机号";
+                                    font-size: 13px;
+                                    color: #6e7585;
+                                }
+                                TextInput {
+                                    x: 12px;
+                                    y: 0px;
+                                    width: parent.width - 24px;
+                                    height: 100%;
+                                    text <=> root.sms-phone;
+                                    font-size: 14px;
+                                    color: Theme.text;
+                                    single-line: true;
+                                    vertical-alignment: center;
+                                    accepted => { if (!root.sms-busy && root.sms-retry <= 0) { root.sms-send(root.sms-phone); } }
+                                }
+                            }
+                            Btn {
+                                width: 132px;
+                                height: 44px;
+                                kind: 1;
+                                label: root.sms-send-label;
+                                fs: 12.5px;
+                                opacity: (root.sms-busy || root.sms-retry > 0) ? 0.55 : 1.0;
+                                clicked => { if (!root.sms-busy && root.sms-retry <= 0) { root.sms-send(root.sms-phone); } }
+                            }
+                        }
+                        Rectangle { height: 12px; background: transparent; }
+
+                        HorizontalLayout {
+                            height: 44px;
+                            spacing: 10px;
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 100%;
+                                border-radius: 12px;
+                                background: #171a22;
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                if root.sms-code == "" : Text {
+                                    x: 14px;
+                                    y: (parent.height - self.height) / 2;
+                                    text: "请输入 4–8 位短信验证码";
+                                    font-size: 13px;
+                                    color: #6e7585;
+                                }
+                                TextInput {
+                                    x: 12px;
+                                    y: 0px;
+                                    width: parent.width - 24px;
+                                    height: 100%;
+                                    text <=> root.sms-code;
+                                    font-size: 14px;
+                                    color: Theme.text;
+                                    single-line: true;
+                                    vertical-alignment: center;
+                                    accepted => { if (!root.sms-busy) { root.sms-login(root.sms-phone, root.sms-code); } }
+                                }
+                            }
+                            Btn {
+                                width: 132px;
+                                height: 44px;
+                                kind: 1;
+                                label: root.sms-login-label;
+                                fs: 13px;
+                                opacity: root.sms-busy ? 0.55 : 1.0;
+                                clicked => { if (!root.sms-busy) { root.sms-login(root.sms-phone, root.sms-code); } }
+                            }
+                        }
+
+                        if root.sms-error != "" : Rectangle { height: 12px; background: transparent; }
+                        if root.sms-error != "" : Text {
+                            width: 100%;
+                            text: root.sms-error;
+                            font-size: 11.5px;
+                            color: #ffb3a4;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        Rectangle { height: 14px; background: transparent; }
+                        Text {
+                            width: 100%;
+                            text: root.sms-hint;
+                            font-size: 11.5px;
+                            color: Theme.sub;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                Rectangle { vertical-stretch: 1; background: transparent; }
+                Text { text: "登录即代表你已阅读并同意《用户服务协议》与《隐私政策》"; font-size: 11px; color: Theme.mute; horizontal-alignment: center; }
+            }
+        }
+    }
+}
+
+// ============================ 播放器 ============================
+export component PlayerPage inherits Rectangle {
+    in property <string> title: "";
+    in property <string> episode-line: "";
+    in property <string> quality-label: "";
+    in property <string> center-big: "";
+    in property <string> center-note: "";
+    in property <string> track-info: "";
+    in property <string> caption: "";
+    in property <string> time-label: "00:00 / --:--";
+    in property <float> progress: 0.0;
+    in property <bool> loading: false;
+    in property <bool> error: false;
+    in property <image> frame;
+    in property <bool> has-frame: false;
+    in property <bool> paused: false;
+    in property <bool> ended: false;
+    in property <bool> quality-open: false;
+    in property <[QualityItem]> quality-options;
+    in property <string> ended-label: "已播完最后一集 · 点击重播";
+    in property <string> speed-label: "1.00x";
+    in property <float> volume: 0.64;
+    in property <bool> controls-visible: true;
+    in property <bool> fullscreen: false;
+    callback back();
+    callback open-mini();
+    callback toggle-fullscreen();
+    callback toggle-quality-menu();
+    callback close-quality-menu();
+    callback pick-quality(int);
+    callback retry();
+    callback toggle-play();
+    callback prev-episode();
+    callback next-episode();
+    callback seek(float);
+    callback cycle-speed();
+    callback volume-changed(float);
+    callback activity();
+    callback skip-intro();
+    background: #07090d;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: @linear-gradient(120deg, #0c1a24 0%, #0a0e14 55%, #080b10 100%);
+    }
+    Rectangle {
+        x: parent.width - 760px;
+        y: -220px;
+        width: 760px;
+        height: 660px;
+        border-radius: 999px;
+        background: @radial-gradient(circle, rgba(60, 150, 200, 0.30) 0%, rgba(60, 150, 200, 0.0) 68%);
+    }
+    Rectangle {
+        x: -260px;
+        y: parent.height - 430px;
+        width: 640px;
+        height: 560px;
+        border-radius: 999px;
+        background: @radial-gradient(circle, rgba(255, 90, 50, 0.26) 0%, rgba(255, 90, 50, 0.0) 68%);
+    }
+    Rectangle {
+        x: parent.width / 2 - 180px;
+        y: 150px;
+        width: 360px;
+        height: 360px;
+        border-radius: 999px;
+        background: @radial-gradient(circle, rgba(255, 170, 90, 0.16) 0%, rgba(255, 170, 90, 0.0) 66%);
+    }
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 190px;
+        width: 500px;
+        height: 500px;
+        border-radius: 999px;
+        background: @radial-gradient(circle, rgba(18, 26, 34, 0.94) 0%, rgba(10, 15, 20, 0.96) 46%, rgba(9, 13, 18, 0.0) 72%);
+    }
+
+    // 真实视频画面：整页等比居中显示（竖屏按高度铺满，横屏按宽度铺满）
+    if root.has-frame : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        clip: true;
+        Image {
+            width: 100%;
+            height: 100%;
+            source: root.frame;
+            image-fit: contain;
+        }
+    }
+
+    // 视频区域点击：控制栏隐藏后点击画面可重新唤出；双击切换全屏
+    TouchArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        clicked => { root.activity(); }
+        double-clicked => { root.toggle-fullscreen(); }
+    }
+
+    // 中央信息：清晰度 / 加载与错误状态（数据来自真实播放模型）
+    VerticalLayout {
+        x: 0px;
+        y: 268px;
+        width: 100%;
+        height: 344px;
+        spacing: 10px;
+        visible: (!root.has-frame && !root.ended) || root.error;
+        Text {
+            width: 100%;
+            height: 84px;
+            text: root.center-big;
+            font-size: 66px;
+            font-weight: 800;
+            color: rgba(255, 255, 255, 0.14);
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Text {
+            width: 100%;
+            text: root.center-note;
+            font-size: 12.5px;
+            color: rgba(255, 255, 255, 0.52);
+            horizontal-alignment: center;
+        }
+        if root.error : HorizontalLayout {
+            height: 36px;
+            alignment: center;
+            Btn { width: 104px; height: 32px; kind: 2; label: "重试获取"; fs: 12px; clicked => { root.retry(); } }
+        }
+    }
+
+    // 暂停遮罩
+    if root.paused && root.has-frame && !root.ended && !root.error : Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 88px;
+        height: 88px;
+        border-radius: 44px;
+        background: rgba(8, 10, 14, 0.62);
+        border-width: 1px;
+        border-color: rgba(255, 255, 255, 0.34);
+        Icon { kind: 4; sz: 32px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; alpha: 1.0; }
+        TouchArea { clicked => { root.toggle-play(); } }
+    }
+
+    // 播完最后一集遮罩
+    if root.ended && !root.error : Rectangle {
+        x: 0px;
+        y: 310px;
+        width: 100%;
+        height: 200px;
+        background: transparent;
+        VerticalLayout {
+            width: 100%;
+            height: 100%;
+            alignment: center;
+            spacing: 12px;
+            HorizontalLayout {
+                width: 100%;
+                alignment: center;
+                Rectangle {
+                    width: 76px;
+                    height: 76px;
+                    border-radius: 38px;
+                    background: rgba(10, 12, 17, 0.66);
+                    border-width: 1px;
+                    border-color: rgba(255, 255, 255, 0.30);
+                    Icon { kind: 4; sz: 28px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; alpha: 1.0; }
+                    TouchArea { clicked => { root.toggle-play(); } }
+                }
+            }
+            Text { text: root.ended-label; font-size: 14px; color: rgba(255, 255, 255, 0.86); horizontal-alignment: center; }
+        }
+    }
+
+    // 本集标题（字幕位）
+    if root.caption != "" : Text {
+        x: parent.width * 0.08;
+        y: parent.height - 196px;
+        width: 84%;
+        height: 30px;
+        text: root.caption;
+        font-size: 16px;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.86);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        wrap: no-wrap;
+    }
+
+    // 顶部栏（自动隐藏）
+    if root.controls-visible : HorizontalLayout {
+        x: 26px;
+        y: 20px;
+        width: parent.width - 52px;
+        height: 44px;
+        spacing: 14px;
+        cross-axis-alignment: center;
+        Rectangle {
+            width: 38px;
+            height: 38px;
+            border-radius: 19px;
+            background: rgba(10, 12, 17, 0.45);
+            border-width: 1px;
+            border-color: rgba(255, 255, 255, 0.16);
+            Icon { kind: 25; sz: 18px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; alpha: 1.0; }
+            TouchArea { clicked => { root.back(); } }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 3px;
+            alignment: center;
+            Text { text: root.title; font-size: 19px; font-weight: 700; color: white; overflow: elide; wrap: no-wrap; }
+            Text { text: root.episode-line; font-size: 11.5px; color: rgba(255, 255, 255, 0.68); overflow: elide; wrap: no-wrap; }
+        }
+        Rectangle {
+            width: 108px;
+            height: 32px;
+            border-radius: 16px;
+            background: rgba(10, 12, 17, 0.45);
+            border-width: 1px;
+            border-color: rgba(255, 255, 255, 0.16);
+            HorizontalLayout {
+                alignment: center; cross-axis-alignment: center;
+                spacing: 6px;
+                Icon { kind: 7; sz: 12px; }
+                Text { text: "跳过片头"; font-size: 12px; color: #e9ecf3; vertical-alignment: center; }
+            }
+            TouchArea { clicked => { root.skip-intro(); } }
+        }
+    }
+
+    // 底部控制栏（自动隐藏）
+    if root.controls-visible : Rectangle {
+        x: 0px;
+        y: parent.height - 200px;
+        width: 100%;
+        height: 200px;
+        background: @linear-gradient(0deg, rgba(0, 0, 0, 0.90) 0%, rgba(0, 0, 0, 0.42) 58%, rgba(0, 0, 0, 0.0) 100%);
+        VerticalLayout {
+            padding-left: 34px;
+            padding-right: 34px;
+            padding-bottom: 22px;
+            spacing: 0px;
+            Rectangle { vertical-stretch: 1; background: transparent; }
+
+            // 清晰度轨道信息（真实播放模型）
+            HorizontalLayout {
+                height: 18px;
+                spacing: 8px;
+                Rectangle { horizontal-stretch: 1; background: transparent; }
+                if root.track-info != "" : Text {
+                    text: root.track-info;
+                    font-size: 11px;
+                    color: rgba(255, 255, 255, 0.55);
+                    vertical-alignment: center;
+                }
+            }
+
+            // 进度条
+            Rectangle {
+                height: 22px;
+                background: transparent;
+                Rectangle {
+                    y: 10px;
+                    height: 4px;
+                    width: 100%;
+                    border-radius: 3px;
+                    background: rgba(255, 255, 255, 0.22);
+                    Rectangle { x: 0px; width: parent.width * root.progress; height: 100%; border-radius: 3px; background: Theme.grad; }
+                }
+                if root.progress > 0.0 : Rectangle {
+                    x: parent.width * root.progress - 6px;
+                    y: 6px;
+                    width: 12px;
+                    height: 12px;
+                    border-radius: 6px;
+                    background: white;
+                    border-width: 3px;
+                    border-color: rgba(255, 75, 62, 0.35);
+                }
+                HorizontalLayout {
+                    x: 0px;
+                    y: 2px;
+                    width: 100%;
+                    height: 22px;
+                    spacing: 0px;
+                    for i in 40 : TouchArea {
+                        horizontal-stretch: 1;
+                        clicked => { root.seek((i + 0.5) / 40.0); }
+                    }
+                }
+            }
+            Rectangle { height: 12px; background: transparent; }
+
+            // 控制行
+            HorizontalLayout {
+                height: 48px;
+                spacing: 8px;
+                cross-axis-alignment: center;
+                Rectangle {
+                    width: 46px; height: 46px; border-radius: 23px; background: Theme.grad;
+                    Icon { kind: root.paused || root.ended ? 4 : 5; sz: 18px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; alpha: 1.0; }
+                    TouchArea { clicked => { root.toggle-play(); } }
+                }
+                Rectangle { width: 38px; height: 38px; border-radius: 10px; Icon { kind: 6; sz: 18px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } TouchArea { clicked => { root.prev-episode(); } } }
+                Rectangle { width: 38px; height: 38px; border-radius: 10px; Icon { kind: 7; sz: 18px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } TouchArea { clicked => { root.next-episode(); } } }
+                Text { text: root.time-label; font-size: 12px; font-family: "Segoe UI"; color: rgba(255, 255, 255, 0.78); vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; background: transparent; }
+
+                Rectangle {
+                    width: 86px; height: 32px; border-radius: 9px;
+                    background: root.quality-open ? rgba(255, 75, 62, 0.30) : rgba(255, 75, 62, 0.18);
+                    border-width: 1px;
+                    border-color: root.quality-open ? rgba(255, 140, 90, 0.80) : rgba(255, 122, 69, 0.45);
+                    HorizontalLayout { alignment: center; cross-axis-alignment: center; spacing: 6px; Icon { kind: 30; sz: 14px; } Text { text: root.quality-label != "" ? root.quality-label : "清晰度"; font-size: 12px; font-weight: 600; color: #ffb394; vertical-alignment: center; } }
+                    TouchArea { clicked => { root.toggle-quality-menu(); } }
+                }
+                Rectangle {
+                    width: 88px; height: 32px; border-radius: 9px; background: rgba(255, 255, 255, 0.07); border-width: 1px; border-color: rgba(255, 255, 255, 0.09);
+                    Text { width: 100%; height: 100%; text: "倍速 " + root.speed-label; font-size: 12px; color: #eef0f5; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { clicked => { root.cycle-speed(); } }
+                }
+                HorizontalLayout {
+                    spacing: 7px;
+                    cross-axis-alignment: center;
+                    Icon { kind: 8; sz: 17px; }
+                    Rectangle {
+                        width: 62px; height: 22px; background: transparent;
+                        Rectangle { y: 9px; width: 100%; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.22); }
+                        Rectangle { y: 9px; width: parent.width * root.volume; height: 4px; border-radius: 2px; background: white; }
+                        TouchArea {
+                            moved => { if (self.pressed) { root.volume-changed(self.mouse-x / self.width); } }
+                            clicked => { root.volume-changed(self.mouse-x / self.width); }
+                        }
+                    }
+                }
+                Rectangle { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.16); }
+                IconButton { icon: 15; sz: 16px; clicked => { root.open-mini(); } }
+                IconButton { icon: root.fullscreen ? 19 : 16; sz: 16px; clicked => { root.toggle-fullscreen(); } }
+            }
+        }
+    }
+
+    // 清晰度点击菜单（点击菜单外任意处关闭）
+    if root.quality-open && root.quality-options.length > 0 : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        TouchArea { clicked => { root.close-quality-menu(); } }
+    }
+    if root.quality-open && root.quality-options.length > 0 : Rectangle {
+        x: parent.width - 34px - 300px;
+        y: 730px - self.height;
+        width: 180px;
+        height: 36px + root.quality-options.length * 30px + 8px;
+        border-radius: 12px;
+        background: rgba(22, 25, 32, 0.97);
+        border-width: 1px;
+        border-color: rgba(255, 255, 255, 0.12);
+        drop-shadow-blur: 28px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: rgba(0, 0, 0, 0.55);
+        VerticalLayout {
+            padding-left: 10px;
+            padding-right: 8px;
+            padding-top: 10px;
+            padding-bottom: 8px;
+            spacing: 0px;
+            Text {
+                height: 20px;
+                text: "清晰度";
+                font-size: 10.5px;
+                color: rgba(255, 255, 255, 0.45);
+                vertical-alignment: center;
+            }
+            for opt[i] in root.quality-options : Rectangle {
+                height: 30px;
+                border-radius: 7px;
+                background: opt.selected ? rgba(255, 75, 62, 0.18) : transparent;
+                border-width: opt.selected ? 1px : 0px;
+                border-color: rgba(255, 122, 69, 0.45);
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 6px;
+                    spacing: 6px;
+                    cross-axis-alignment: center;
+                    Text {
+                        text: opt.label;
+                        font-size: 12px;
+                        font-weight: opt.selected ? 600 : 400;
+                        color: opt.selected ? #ffb394 : #e9ecf3;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                        wrap: no-wrap;
+                    }
+                    if opt.tag != "" : Rectangle {
+                        width: 32px;
+                        height: 17px;
+                        border-radius: 4px;
+                        background: rgba(255, 75, 62, 0.28);
+                        Text {
+                            width: 100%;
+                            height: 100%;
+                            text: opt.tag;
+                            font-size: 9px;
+                            color: #ffb394;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    if opt.selected : Rectangle {
+                        width: 16px;
+                        height: 16px;
+                        background: transparent;
+                        Icon { kind: 23; sz: 11px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; alpha: 1.0; }
+                    }
+                }
+                TouchArea { clicked => { root.pick-quality(i); } }
+            }
+        }
+    }
+}
+
+// ============================ M0 验证台 ============================
+export component LabPage inherits Rectangle {
+    in-out property <string> ime-text;
+    in-out property <image> video-frame;
+    in property <bool> has-frame;
+    in property <bool> video-running;
+    in property <string> video-status: "未开始";
+    in property <string> video-log: "点击「开始测试」生成 1920×1080 测试帧…";
+    in property <string> mini-status: "小窗未打开";
+    in property <string> env-info: "";
+    callback toggle-video();
+    callback open-mini();
+    callback close-mini();
+    callback ime-edited();
+    background: transparent;
+
+    VerticalLayout {
+        padding-left: 26px;
+        padding-right: 26px;
+        padding-top: 2px;
+        padding-bottom: 16px;
+        spacing: 0px;
+
+        HorizontalLayout {
+            height: 46px;
+            spacing: 12px;
+            VerticalLayout {
+                spacing: 3px;
+                Text { text: "M0 验证台"; font-size: 21px; font-weight: 700; color: Theme.text; }
+                Text { text: "三项先决验证：中文输入法 · 1080p 视频帧显示 · 置顶小窗"; font-size: 11.5px; color: Theme.mute; }
+            }
+            Rectangle { horizontal-stretch: 1; background: transparent; }
+            Pill { label: "M0 · 小样"; accent: true; height: 24px; }
+        }
+        Rectangle { height: 12px; background: transparent; }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 18px;
+
+            // 左：1080p 视频帧
+            Rectangle {
+                horizontal-stretch: 1.32;
+                vertical-stretch: 1;
+                border-radius: 18px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                VerticalLayout {
+                    padding-left: 18px;
+                    padding-right: 18px;
+                    padding-top: 15px;
+                    padding-bottom: 14px;
+                    spacing: 0px;
+
+                    HorizontalLayout {
+                        height: 24px;
+                        spacing: 10px;
+                        Text { text: "② 1080p 视频帧显示"; font-size: 14px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                        Pill { label: root.video-status; accent: root.video-running; outline: !root.video-running; height: 22px; }
+                    }
+                    Rectangle { height: 10px; background: transparent; }
+                    Rectangle {
+                        height: 366px;
+                        border-radius: 12px;
+                        clip: true;
+                        background: #090b10;
+                        border-width: 1px;
+                        border-color: rgba(255, 255, 255, 0.07);
+                        Image {
+                            width: 100%;
+                            height: 100%;
+                            source: root.video-frame;
+                            image-fit: contain;
+                        }
+                        if !root.has-frame : VerticalLayout {
+                            alignment: center;
+                            spacing: 8px;
+                            vertical-stretch: 1;
+                            Text { text: "1920 × 1080 · RGBA 测试帧"; font-size: 13px; color: rgba(255, 255, 255, 0.35); horizontal-alignment: center; }
+                            Text { text: "点击下方「开始测试」"; font-size: 11.5px; color: rgba(255, 255, 255, 0.24); horizontal-alignment: center; }
+                        }
+                    }
+                    Rectangle { height: 10px; background: transparent; }
+                    HorizontalLayout {
+                        height: 36px;
+                        spacing: 10px;
+                        Btn {
+                            width: 118px;
+                            height: 34px;
+                            kind: root.video-running ? 0 : 1;
+                            icon: root.video-running ? 5 : 4;
+                            label: root.video-running ? "停止测试" : "开始测试";
+                            fs: 12.5px;
+                            clicked => { root.toggle-video(); }
+                        }
+                        Text { text: "1920×1080 RGBA · 目标 30fps · 复用缓冲布局"; font-size: 11px; color: Theme.mute; vertical-alignment: center; }
+                    }
+                    Rectangle { height: 10px; background: transparent; }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: 12px;
+                        background: rgba(255, 255, 255, 0.025);
+                        border-width: 1px;
+                        border-color: rgba(255, 255, 255, 0.05);
+                        Text {
+                            x: 12px;
+                            y: 10px;
+                            width: parent.width - 24px;
+                            height: parent.height - 20px;
+                            text: root.video-log;
+                            font-size: 11.5px;
+                            color: Theme.sub;
+                            wrap: word-wrap;
+                            overflow: elide;
+                            vertical-alignment: top;
+                        }
+                    }
+                }
+            }
+
+            // 右：IME / 小窗 / 自检
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 14px;
+
+                Rectangle {
+                    height: 216px;
+                    border-radius: 18px;
+                    background: Theme.panel;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    VerticalLayout {
+                        padding-left: 18px;
+                        padding-right: 18px;
+                        padding-top: 15px;
+                        padding-bottom: 12px;
+                        spacing: 0px;
+                        HorizontalLayout {
+                            height: 24px;
+                            Text { text: "① 中文输入法（IME）"; font-size: 14px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; background: transparent; }
+                            Pill { label: "请用中文输入法试打"; outline: true; height: 22px; }
+                        }
+                        Rectangle { height: 6px; background: transparent; }
+                        Text { text: "点击输入框，用系统中文输入法输入，确认候选窗跟随光标、能正常上屏。"; font-size: 11.5px; color: Theme.sub; wrap: word-wrap; overflow: elide; }
+                        Rectangle { height: 10px; background: transparent; }
+                        Rectangle {
+                            height: 44px;
+                            border-radius: 12px;
+                            background: Theme.panel2;
+                            border-width: 1px;
+                            border-color: rgba(255, 122, 69, 0.45);
+                            if root.ime-text == "" : Text {
+                                x: 13px;
+                                y: (parent.height - self.height) / 2;
+                                text: "点这里，用中文输入法输入…";
+                                font-size: 14px;
+                                color: #5b6274;
+                            }
+                            ti := TextInput {
+                                x: 12px;
+                                y: 0px;
+                                width: parent.width - 24px;
+                                height: 100%;
+                                text <=> root.ime-text;
+                                font-size: 14px;
+                                color: Theme.text;
+                                single-line: true;
+                                vertical-alignment: center;
+                                edited => { root.ime-edited(); }
+                            }
+                        }
+                        Rectangle { height: 8px; background: transparent; }
+                        Text {
+                            text: root.ime-text == "" ? "实时内容：（空）" : "实时内容：\{root.ime-text}";
+                            font-size: 12px;
+                            color: root.ime-text == "" ? Theme.mute : #ffb394;
+                            wrap: word-wrap;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 182px;
+                    border-radius: 18px;
+                    background: Theme.panel;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    VerticalLayout {
+                        padding-left: 18px;
+                        padding-right: 18px;
+                        padding-top: 15px;
+                        padding-bottom: 12px;
+                        spacing: 0px;
+                        HorizontalLayout {
+                            height: 24px;
+                            Text { text: "③ 置顶小窗"; font-size: 14px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; background: transparent; }
+                            Pill { label: root.mini-status; outline: true; height: 22px; }
+                        }
+                        Rectangle { height: 6px; background: transparent; }
+                        Text { text: "独立窗口 · 置顶（TOPMOST）· 可拖动 · 点击放大图标还原主窗口。"; font-size: 11.5px; color: Theme.sub; wrap: word-wrap; overflow: elide; }
+                        Rectangle { height: 12px; background: transparent; }
+                        HorizontalLayout {
+                            height: 34px;
+                            spacing: 10px;
+                            Btn { width: 118px; height: 34px; kind: 1; icon: 15; label: "打开小窗"; fs: 12.5px; clicked => { root.open-mini(); } }
+                            Btn { width: 100px; height: 34px; icon: 17; label: "关闭小窗"; fs: 12.5px; clicked => { root.close-mini(); } }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 18px;
+                    background: Theme.panel;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    VerticalLayout {
+                        padding-left: 18px;
+                        padding-right: 18px;
+                        padding-top: 15px;
+                        padding-bottom: 12px;
+                        spacing: 6px;
+                        Text { text: "M0 工程自检"; font-size: 14px; font-weight: 700; color: Theme.text; }
+                        Text { text: root.env-info; font-size: 11.5px; color: Theme.sub; wrap: word-wrap; overflow: elide; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================ 设置 ============================
+export component SettingsPage inherits Rectangle {
+    in property <string> status: "";
+    in property <bool> status-error: false;
+    in property <string> cache-summary: "";
+    in property <bool> cache-removable: false;
+    callback clear-media-cache();
+    callback clear-play-history();
+    callback clear-search-history();
+    background: transparent;
+
+    Flickable {
+        width: 100%;
+        height: 100%;
+        content-width: self.width;
+        content-height: 800px;
+
+        settings-col := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            padding-left: 26px;
+            padding-right: 26px;
+            padding-top: 2px;
+            padding-bottom: 28px;
+            spacing: 0px;
+
+            HorizontalLayout {
+                height: 44px;
+                spacing: 12px;
+                VerticalLayout {
+                    spacing: 3px;
+                    Text { text: "设置"; font-size: 21px; font-weight: 700; color: Theme.text; }
+                    Text { text: "本地数据清理 · 外观 · 关于与开源许可"; font-size: 11.5px; color: Theme.mute; }
+                }
+                Rectangle { horizontal-stretch: 1; background: transparent; }
+            }
+            if root.status != "" : Rectangle { height: 10px; background: transparent; }
+            if root.status != "" : StatusBar {
+                text: root.status;
+                error: root.status-error;
+            }
+            Rectangle { height: 14px; background: transparent; }
+
+            // 存储与本地数据
+            Rectangle {
+                height: 206px;
+                border-radius: 16px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                VerticalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: 16px;
+                    padding-bottom: 16px;
+                    spacing: 10px;
+                    Text { text: "存储与本地数据"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                    Text {
+                        text: root.cache-summary != "" ? root.cache-summary : "媒体缓存用于在线播放与离线缓存，超过上限时自动清理最久未使用的文件。";
+                        font-size: 12px;
+                        color: Theme.sub;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
+                    HorizontalLayout {
+                        height: 36px;
+                        spacing: 10px;
+                        Btn { width: 132px; height: 34px; kind: root.cache-removable ? 2 : 0; label: "清理媒体缓存"; fs: 12.5px; clicked => { root.clear-media-cache(); } }
+                        Btn { width: 126px; height: 34px; kind: 0; label: "清空播放记录"; fs: 12.5px; clicked => { root.clear-play-history(); } }
+                        Btn { width: 126px; height: 34px; kind: 0; label: "清空搜索历史"; fs: 12.5px; clicked => { root.clear-search-history(); } }
+                    }
+                    Text {
+                        text: "播放记录、搜索历史与媒体缓存仅保存在本机数据目录（HongguoRust/data），不会上传服务器；媒体缓存清理会保留当前播放与离线文件。";
+                        font-size: 11.5px;
+                        color: Theme.mute;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
+                }
+            }
+            Rectangle { height: 14px; background: transparent; }
+
+            // 外观
+            Rectangle {
+                height: 94px;
+                border-radius: 16px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                VerticalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: 16px;
+                    padding-bottom: 14px;
+                    spacing: 8px;
+                    Text { text: "外观"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                    HorizontalLayout {
+                        height: 26px;
+                        spacing: 10px;
+                        cross-axis-alignment: center;
+                        Pill { label: "深色外观 · 当前"; accent: true; height: 24px; }
+                        Text { text: "当前版本只提供深色主题。"; font-size: 12px; color: Theme.sub; vertical-alignment: center; }
+                    }
+                }
+            }
+            Rectangle { height: 14px; background: transparent; }
+
+            // 关于与开源许可
+            Rectangle {
+                height: 372px;
+                border-radius: 16px;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.line;
+                VerticalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: 16px;
+                    padding-bottom: 16px;
+                    spacing: 8px;
+                    Text { text: "关于与开源许可"; font-size: 15px; font-weight: 700; color: Theme.text; }
+                    Text { text: "红果短剧 · Rust 原生版 v0.1.0 · 纯 Rust 单进程桌面客户端（Slint 1.19.1 / OpenGL）"; font-size: 12px; color: Theme.sub; wrap: word-wrap; overflow: elide; }
+                    Text { text: "本项目整体：GPL-3.0-only 许可（含内嵌 thl-sign.js），完整许可见 LICENSE。"; font-size: 12px; color: Theme.sub; wrap: word-wrap; overflow: elide; }
+                    Text { text: "Slint 1.19.1：Slint Royalty-free 2.0 许可，按许可要求在本页展示 AboutSlint 组件。"; font-size: 12px; color: Theme.sub; wrap: word-wrap; overflow: elide; }
+                    Text { text: "thl-sign.js：GPL-3.0-only，进程内 rquickjs 运行，随包保留声明（crates/hg-sign/resources/THIRD_PARTY_NOTICES.md）。"; font-size: 12px; color: Theme.sub; wrap: word-wrap; overflow: elide; }
+                    Text { text: "FFmpeg 8.1.2 动态库：LGPL-3.0-or-later（x264/x265 按 GPL），进程内 FFI 调用，DLL 可替换（vendor/ffmpeg/THIRD_PARTY_NOTICES.md）。"; font-size: 12px; color: Theme.sub; wrap: word-wrap; overflow: elide; }
+                    Rectangle { height: 4px; background: transparent; }
+                    HorizontalLayout {
+                        height: 112px;
+                        spacing: 16px;
+                        Rectangle {
+                            width: 270px;
+                            height: 112px;
+                            border-radius: 12px;
+                            background: Theme.panel2;
+                            border-width: 1px;
+                            border-color: Theme.line;
+                            AboutSlint { width: 100%; height: 100%; }
+                        }
+                        VerticalLayout {
+                            vertical-stretch: 1;
+                            alignment: center;
+                            spacing: 5px;
+                            Text { text: "第三方声明文件随项目保留："; font-size: 11.5px; color: Theme.mute; }
+                            Text { text: "vendor/ffmpeg/THIRD_PARTY_NOTICES.md"; font-size: 11.5px; color: Theme.sub; }
+                            Text { text: "crates/hg-sign/resources/THIRD_PARTY_NOTICES.md"; font-size: 11.5px; color: Theme.sub; }
+                            Text { text: "THIRD_PARTY_NOTICES.md · licenses/OFL-1.1.txt"; font-size: 11.5px; color: Theme.sub; }
+                            Text { text: "Slint 许可与 AboutSlint 组件见左侧"; font-size: 11.5px; color: Theme.mute; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

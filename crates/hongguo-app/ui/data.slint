@@ -1,0 +1,125 @@
+// 共享数据结构。
+// 所有页面的数据均由 Rust 侧从真实上游 / 本地状态映射后注入（不再包含占位示意数据）。
+
+
+export struct Poster {
+    title: string,
+    meta: string,
+    glyph: string,
+    c1: color,
+    c2: color,
+    tag: string,
+    eps: string,
+    hot: bool,
+    series_id: string,
+    // 真实封面：has_cover 为 false 时回退到渐变 + 首字占位
+    has_cover: bool,
+    cover: image,
+}
+
+// 首页热播榜条目（来自真实榜单接口）
+export struct RankRow {
+    series_id: string,
+    title: string,
+    glyph: string,
+    c1: color,
+    c2: color,
+    rank: int,
+    fans: string,
+    pct: int,
+    score: string,
+    has_cover: bool,
+    cover: image,
+}
+
+// 我的页 / 播放记录的卡片（横向条目）
+export struct RecordCard {
+    series_id: string,
+    episode: int,
+    title: string,
+    subtitle: string,
+    badge: string,
+    glyph: string,
+    c1: color,
+    c2: color,
+    percent: float,
+    has_cover: bool,
+    cover: image,
+}
+
+// 上新日历的星期格
+export struct DayCell {
+    label: string,
+    day: int,
+    is_today: bool,
+}
+
+// 「我的」页统计卡（真实本地统计）
+export struct StatCell {
+    num: string,
+    unit: string,
+    label: string,
+    icon: int,
+}
+
+// 播放器清晰度菜单项（来自真实播放模型轨道）
+export struct QualityItem {
+    label: string,
+    tag: string,
+    selected: bool,
+}
+
+// 搜索历史标签（label 为截断后的展示文本，query 为完整搜索词）
+export struct HistoryChip {
+    label: string,
+    query: string,
+}
+
+export struct HotItem {
+    rank: int,
+    word: string,
+    flag: string,
+    tone: int,
+    top: bool,
+}
+
+export struct EpisodeState {
+    n: int,
+    state: int,
+    // 离线缓存标记：0 无 / 1 已缓存 / 2 排队或缓存中
+    mark: int,
+}
+
+// 剧场分类筛选按钮（一个维度）
+export struct FilterDim {
+    key: string,
+    label: string,
+    text: string,
+    active: bool,
+}
+
+// 剧场分类筛选面板选项
+export struct FilterOpt {
+    value: string,
+    label: string,
+    selected: bool,
+}
+
+// 我的页离线缓存行（按剧集分组，来自真实离线缓存库）
+export struct OfflineRow {
+    series_id: string,
+    episode: int,
+    title: string,
+    subtitle: string,
+    percent: float,
+    glyph: string,
+    c1: color,
+    c2: color,
+    active: bool,
+    playable: bool,
+    has_cover: bool,
+    cover: image,
+    // 是否含失败任务（展示「重试」入口）
+    failed: bool,
+}
+

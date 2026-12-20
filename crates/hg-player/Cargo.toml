@@ -1,0 +1,8 @@
+[package]
+name = "hg-player"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hg-media = { path = "../hg-media" }
